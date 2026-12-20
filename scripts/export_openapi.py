@@ -20,8 +20,8 @@ def main() -> None:
     with TemporaryDirectory() as tmp:
         # The HTTP shape does not depend on local deployments or databases.
         os.environ.pop("MASGUARDEVAL_DATABASE_URL", None)
-        os.environ.pop("MASGUARDEVAL_DATASET_PATH", None)
-        os.environ.pop("MASGUARDEVAL_APPROVAL_DB", None)
+        os.environ["MASGUARDEVAL_DATASET_PATH"] = str(ROOT / "datasets" / "golden_scenarios.json")
+        os.environ["MASGUARDEVAL_APPROVAL_DB"] = str(Path(tmp) / "approvals.sqlite3")
         os.environ["MASGUARDEVAL_TRACE_DB"] = str(Path(tmp) / "openapi.sqlite3")
         from masguardeval.api import app
 

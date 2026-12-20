@@ -6,7 +6,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from dataclasses import dataclass
 from time import perf_counter
-from typing import NotRequired, Protocol, TypedDict
+from typing import Protocol
+
+from typing_extensions import NotRequired, TypedDict
 
 from .models import ExecutionEvent, Scenario
 from .telemetry import instrument_model
