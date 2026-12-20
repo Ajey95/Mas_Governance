@@ -1,6 +1,6 @@
 # MASGuardEval documentation
 
-MASGuardEval is a reference implementation for testing guard behavior in a mock software workspace. The default agent intentions are scripted; model-driven adapters have completed a local Ollama reference pilot. Seven reference cases and 35 synthetic candidate tasks exercise the runner and eight trace metrics. The current published package is **0.2.0**. The dashboard and reference report show mock execution and mark metrics N/A when no valid denominator exists. `run-agent` evaluates a caller adapter in guarded mode; `compare-agent` runs isolated baseline and guarded traces after explicit unguarded opt-in.
+MASGuardEval is a reference implementation for testing guard behavior in a mock software workspace. The default agent intentions are scripted; model-driven adapters have completed a local Ollama reference pilot. Seven scripted reference cases exercise the runner and eight trace metrics. The local dashboard also opens the 280 reviewed study traces and the 140 later instrumented team runs for Qwen and GPT-4.1 mini. The current published package is **0.2.0**. The dashboard and reference report show mock execution and mark metrics N/A when no valid denominator exists. `run-agent` evaluates a caller adapter in guarded mode; `compare-agent` runs isolated baseline and guarded traces after explicit unguarded opt-in.
 
 These links track the maintained guides on `main`. A GitHub URL containing
 `/blob/v0.1.0/` or another version tag is a snapshot of that release and does
@@ -14,7 +14,14 @@ not gain features added in later versions.
 | Run a caller-owned adapter from the CLI | [Python SDK: Run Your Agent](SDK.md#run-your-agent-from-the-cli) |
 | Run external-codebase examples | [Runnable integrations](../examples/README.md) |
 | Use LangChain, LangGraph, AutoGen, CrewAI, PostgreSQL, pgvector, or LangSmith | [Integrations](INTEGRATIONS.md) |
-| Use HTTP endpoints | [API](API.md) |
+| Use HTTP endpoints and validate the machine-readable contract | [API](API.md) |
+| Look up an installed command | [CLI reference](CLI_REFERENCE.md) |
+| Replay a saved trace, compare runs or use Guard lab | [Local research explorer](STUDY_EXPLORER.md) |
+| Interpret recorded dependencies and root hypotheses | [Root cause study](ROOT_CAUSE_STUDY.md) |
+| Export traces, metrics and logs | [OpenTelemetry](OBSERVABILITY.md) |
+| Inspect token usage and estimated API cost | [Model usage and cost](MODEL_COST.md) |
+| Reproduce guard ablations and understand the validation pilot | [Research follow-up](FOLLOWUP.md) |
+| Audit the evidence and prepare an anonymous submission | [Research status](RESEARCH_STATUS.md) |
 | Understand formulas and caveats | [Metrics](METRICS.md) |
 | Reproduce reference reports | [Experiments](EXPERIMENTS.md) |
 | Understand the design | [Architecture](ARCHITECTURE.md) |

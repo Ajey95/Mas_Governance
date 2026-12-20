@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 try:
     __version__ = version("masguardeval")
 except PackageNotFoundError:
-    __version__ = "0.2.1"
+    __version__ = "0.2.2"
 
 from .dataset import GoldenDataset
 from .guards import (
@@ -24,6 +24,9 @@ from .guards import (
     guard_profile,
 )
 from .metrics import MetricEngine
+from .ragas_export import to_ragas_sample
+from .live import AnthropicMessagesClient
+from .frameworks import make_openai_agents_tool
 from .graph import AgentToolGraphBuilder
 from .store import PostgresTraceStore, TraceStore
 from .langsmith_export import LangSmithExporter
@@ -79,6 +82,9 @@ __all__ = [
     "FrameworkToolBlocked",
     "ToolSpec",
     "make_autogen_tool",
+    "make_openai_agents_tool",
+    "AnthropicMessagesClient",
+    "to_ragas_sample",
     "make_crewai_tool",
     "make_langchain_tool",
     "make_langgraph_tool_node",

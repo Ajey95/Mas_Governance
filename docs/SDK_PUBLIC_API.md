@@ -32,11 +32,18 @@ unlinked. Parent-span nesting alone is not a CFP dependency edge.
 
 ## Installed command
 
+In this checkout, add `--summary` to `validate` to list scenario IDs, or to
+`evaluate`, `run-agent` and `compare-agent` for a compact terminal report.
+The default output stays JSON. Combine `--summary` and `--out result.json`
+to read the summary and save full evidence. A stopped run records a halt.
+A completed run may still violate a policy. N/A indicates unavailable or
+inapplicable evidence. The published package may predate this option.
+
 `[project.scripts]` creates `masguardeval` on install. All commands require
 caller-owned input or an explicit trace source; the package does not ship the
 research dataset.
 
-The installed 0.2.1 command includes the detailed report, paired custom-agent
+The installed command includes the detailed report, paired custom-agent
 comparison, and timed diagnosis workflow shown below.
 
 ```powershell
@@ -135,8 +142,8 @@ The paper, study datasets, reviewer records, and experimental reports are
 outside that scope. A successful wheel build
 does not establish empirical metric validity or paper readiness.
 
-The current [PyPI release is 0.2.1](https://pypi.org/project/masguardeval/0.2.1/),
-published from tag `v0.2.1` through GitHub's trusted-publisher workflow.
+The [PyPI release history](https://pypi.org/project/masguardeval/#history) lists the published SDK versions.
+GitHub's trusted-publisher workflow builds the package from a matching version tag.
 The local FastAPI Swagger UI remains
 at `/docs`; the public site does not expose evaluation APIs. Earlier versioned
 guides remain historical snapshots; use the guides on `main` for the current

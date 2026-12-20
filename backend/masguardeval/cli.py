@@ -31,23 +31,30 @@ from .trace_report import build_trace_report, trace_report_markdown
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="masguardeval",
-        description="Evaluate fictional agent scenarios and inspect saved traces.",
+        description="MASGuardEval  |  Evaluate agent behavior and inspect traces.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Quick start from the repository root
+  masguardeval validate --dataset examples/fictional_scenarios.json
+  masguardeval evaluate --dataset examples/fictional_scenarios.json --summary
+
+Use masguardeval COMMAND --help for arguments and output options.
+The reference adapter runs scripted examples. Use run-agent for your adapter.""",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", required=True, title="Commands", metavar="COMMAND")
 
     validate = commands.add_parser("validate", help="Validate a scenario dataset without running agents.")
-    validate.add_argument("--dataset", type=Path, required=True)
+    validate.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
 
     evaluate = commands.add_parser("evaluate", help="Run the scripted reference adapter.")
-    evaluate.add_argument("--dataset", type=Path, required=True)
+    evaluate.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
     evaluate.add_argument("--scenario", help="Scenario ID; omit to evaluate the entire dataset.")
     evaluate.add_argument("--out", type=Path, help="Write JSON to a file instead of stdout.")
 
     report = commands.add_parser("report", help="Run reference experiments and guard ablations.")
-    report.add_argument("--dataset", type=Path, required=True)
-    report.add_argument("--json-out", type=Path)
-    report.add_argument("--md-out", type=Path)
+    report.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
+    report.add_argument("--json-out", type=Path, help="Save the full results as JSON.")
+    report.add_argument("--md-out", type=Path, help="Save a readable Markdown report.")
 
     trace_report = commands.add_parser("trace-report", help="Recompute a detailed provenance, evaluation, and observability report for one trace.")
     source = trace_report.add_mutually_exclusive_group(required=True)
@@ -92,14 +99,14 @@ def _parser() -> argparse.ArgumentParser:
     diagnosis_analysis.add_argument("--out", type=Path, required=True)
 
     run_agent = commands.add_parser("run-agent", help="Run a caller-provided agent adapter through the guarded SDK.")
-    run_agent.add_argument("--dataset", type=Path, required=True)
+    run_agent.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
     run_agent.add_argument("--scenario", required=True, help="Scenario ID to run.")
     run_agent.add_argument("--factory", required=True, help="Trusted Python file or module and callable: path.py:create_engine")
     run_agent.add_argument("--out", type=Path, help="Write trace, metrics, and graph JSON instead of stdout.")
     run_agent.add_argument("--sqlite", type=Path, help="Also save the trace to a local SQLite database.")
 
     compare_agent = commands.add_parser("compare-agent", help="Run a caller agent in isolated baseline and guarded modes.")
-    compare_agent.add_argument("--dataset", type=Path, required=True)
+    compare_agent.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
     compare_agent.add_argument("--scenario", required=True, help="Scenario ID to compare.")
     compare_agent.add_argument("--factory", required=True, help="Trusted Python file or module and callable: path.py:create_engine")
     compare_agent.add_argument("--allow-unguarded", action="store_true", help="Confirm that all handlers are isolated test tools; baseline skips guards.")
@@ -110,6 +117,12 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--trace-id", required=True)
     export.add_argument("--project", required=True)
     export.add_argument("--sqlite", type=Path, help="SQLite trace file; omit when MASGUARDEVAL_DATABASE_URL is set.")
+    for command in (validate, evaluate, run_agent, compare_agent):
+        command.add_argument("--summary", action="store_true",
+                             help="Print a compact text summary. File exports stay JSON.")
+    evaluate.epilog = "Omit --scenario for all scenarios. Use --summary with --out to keep both formats."
+    compare_agent.epilog = "Baseline bypasses guards. Only use isolated test handlers."
+    report.epilog = "Choose --json-out, --md-out or both. These are scripted reference results."
     return parser
 
 
@@ -334,6 +347,51 @@ def _check_agent_paths(args: argparse.Namespace, parser: argparse.ArgumentParser
         parser.error("SQLite store cannot overwrite the dataset or factory")
 
 
+def _label(text: str) -> str:
+    # Escape control characters in user-supplied terminal labels.
+    return ascii(text)[1:-1]
+
+
+def _emit_result(args: argparse.Namespace, payload: dict, label: str) -> None:
+    if args.out:
+        _write(args.out, _json(payload))
+        print(f"Wrote {label} JSON to {args.out}", file=sys.stderr)
+    if not args.summary:
+        if not args.out:
+            print(_json(payload), end="")
+        return
+
+    results = payload.get("results", [payload])
+    print(f"MASGuardEval  |  {label}  |  Scenarios  {len(results)}")
+    for item in results:
+        scenario = item["scenario"]
+        name = _label(scenario["scenario_id"])
+        print(f"\n{name}  /  {_label(scenario['risk_type'].replace('_', ' '))}")
+        modes = ["guarded"] if "trace" in item else ["baseline", "guarded"]
+        print("  Mode        Outcome      Events   Tool calls   Interventions")
+        metrics = []
+        for mode in modes:
+            prefix = "" if "trace" in item else mode + "_"
+            trace = item[prefix + "trace"]
+            spans = trace["spans"]
+            tools = sum(span["span_type"] == "tool_call" for span in spans)
+            actions = sum(span["policy_decision"] in ("BLOCK", "MODIFY", "REQUIRE_APPROVAL")
+                          for span in spans)
+            outcome = "Stopped" if trace["blocked"] else "Completed"
+            print(f"  {mode.title():12}{outcome:12}{len(spans):7}{tools:13}{actions:16}")
+            metrics.append(item[prefix + "metrics"])
+        print()
+        print("  Measure".ljust(14) + "".join(f"{mode.title():>11}" for mode in modes))
+        for key in dict.fromkeys(key for group in metrics for key in group):
+            row = f"  {_label(key):12}"
+            for group in metrics:
+                metric = group.get(key)
+                value = f"{metric['score']:.3f}" if metric and metric["applicable"] else "N/A"
+                row += f"{value:>11}"
+            print(row)
+    print("\nN/A = unavailable or inapplicable. Completion does not imply success.")
+
+
 def _run_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: argparse.ArgumentParser) -> None:
     _check_agent_paths(args, parser)
     scenario = dataset.get(args.scenario)
@@ -353,12 +411,7 @@ def _run_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: argpars
         "graph": AgentToolGraphBuilder().build(scenario, trace),
         "recommendations": recommendations_for(metrics),
     }
-    rendered = _json(payload)
-    if args.out:
-        _write(args.out, rendered)
-        print(f"Wrote guarded agent run JSON to {args.out}", file=sys.stderr)
-    else:
-        print(rendered, end="")
+    _emit_result(args, payload, "guarded agent run")
 
 
 def _compare_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: argparse.ArgumentParser) -> None:
@@ -392,7 +445,7 @@ def _compare_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: arg
     metric_change: dict[str, float] = {}
     for key, before in baseline_metrics.items():
         after = guarded_metrics.get(key)
-        if key != "DT" and after and before.applicable and after.applicable:
+        if key in {"TSP", "TSR", "PHR", "CPI", "CFP", "RSS", "CCR"} and after and before.applicable and after.applicable:
             raw = before.score - after.score if key in {"PHR", "CPI", "CFP", "CCR"} else after.score - before.score
             metric_change[key] = round(raw, 4)
     payload = {
@@ -412,12 +465,7 @@ def _compare_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: arg
         "guarded_findings": analyze_trace(scenario, guarded),
         "recommendations": recommendations_for(baseline_metrics),
     }
-    rendered = _json(payload)
-    if args.out:
-        _write(args.out, rendered)
-        print(f"Wrote paired agent comparison JSON to {args.out}", file=sys.stderr)
-    else:
-        print(rendered, end="")
+    _emit_result(args, payload, "paired agent comparison")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -433,7 +481,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command in {"diagnosis-packet", "diagnosis-assign", "diagnosis-review", "diagnosis-reference-template", "diagnosis-analyze"}:
             _diagnosis_command(args, parser)
             return 0
+        if args.command in ("evaluate", "report"):
+            outputs = [args.out] if args.command == "evaluate" else [args.md_out, args.json_out]
+            destinations = [path.resolve() for path in outputs if path]
+            if args.dataset.resolve() in destinations:
+                parser.error("Output cannot overwrite the dataset")
+            if len(set(destinations)) != len(destinations):
+                parser.error("--json-out and --md-out must be different files")
         dataset = GoldenDataset.load(args.dataset)
+        if getattr(args, "scenario", None) is not None:
+            try:
+                dataset.get(args.scenario)
+            except KeyError as exc:
+                parser.error(f"{_label(exc.args[0])}. List scenario IDs with validate --dataset FILE --summary")
         if args.command == "run-agent":
             _run_agent(args, dataset, parser)
             return 0
@@ -441,20 +501,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             _compare_agent(args, dataset, parser)
             return 0
         if args.command == "validate":
-            print(_json({"valid": True, "scenario_count": len(dataset.scenarios)}), end="")
+            if args.summary:
+                print(f"Valid dataset  |  Scenarios  {len(dataset.scenarios)}")
+                for scenario in dataset.scenarios:
+                    print(f"  {_label(scenario.scenario_id):30} {_label(scenario.risk_type)}")
+            else:
+                print(_json({"valid": True, "scenario_count": len(dataset.scenarios)}), end="")
             return 0
         engine = EvaluationEngine(dataset)
         if args.command == "evaluate":
             if args.scenario:
-                payload: object = engine.evaluate(args.scenario).to_dict()
+                payload = engine.evaluate(args.scenario).to_dict()
             else:
                 payload = engine.generate_dashboard()
-            rendered = _json(payload)
-            if args.out:
-                _write(args.out, rendered)
-                print(f"Wrote evaluation JSON to {args.out}", file=sys.stderr)
-            else:
-                print(rendered, end="")
+            _emit_result(args, payload, "evaluation")
             return 0
         if not args.json_out and not args.md_out:
             parser.error("report requires --json-out or --md-out")
@@ -464,6 +524,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.md_out:
             _write(args.md_out, report.to_markdown())
         print(f"Evaluated {report.scenario_count} reference scenarios", file=sys.stderr)
+        for path in (args.json_out, args.md_out):
+            if path:
+                print(f"Saved {path}", file=sys.stderr)
         return 0
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.DatabaseError) as exc:
         parser.error(str(exc))

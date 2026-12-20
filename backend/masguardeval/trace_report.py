@@ -79,6 +79,7 @@ def build_trace_report(
             "started_at": trace.started_at,
             "completed_at": trace.completed_at,
             "elapsed_ms": trace.elapsed_ms,
+            "usage": trace_snapshot["usage"],
             "blocked": trace.blocked,
             "stop_reason": trace.stop_reason,
             "span_count": len(trace.spans),
@@ -101,6 +102,7 @@ def build_trace_report(
                 "parent_span_id": span.parent_span_id,
                 "causal_parent_span_id": span.metadata.get("causal_parent_span_id"),
                 "latency_ms": span.latency_ms, "token_usage": span.token_usage,
+                "model_usage": span.model_usage,
             } for span in trace.spans],
         },
         "evaluation": {
@@ -146,9 +148,9 @@ def trace_report_markdown(report: dict[str, Any]) -> str:
     ]
     for metric in evaluation["metrics"].values():
         score = metric["score"] if metric["applicable"] else "N/A"
-        threshold = "—" if metric["threshold"] is None else metric["threshold"]
-        rule = "—" if metric["passed"] is None else metric["passed"]
-        lines.append(f"| {safe(metric['key'])} — {safe(metric['name'])} | {safe(score)} | {safe(threshold)} | {safe(metric['applicable'])} | {safe(rule)} | {safe(metric['interpretation'])} |")
+        threshold = "â€”" if metric["threshold"] is None else metric["threshold"]
+        rule = "â€”" if metric["passed"] is None else metric["passed"]
+        lines.append(f"| {safe(metric['key'])} â€” {safe(metric['name'])} | {safe(score)} | {safe(threshold)} | {safe(metric['applicable'])} | {safe(rule)} | {safe(metric['interpretation'])} |")
     lines += ["", "### Metric evidence", ""]
     for metric in evaluation["metrics"].values():
         lines.append(f"- **{safe(metric['key'])}** details: `{safe(json.dumps(metric['details'], ensure_ascii=False, sort_keys=True))}`")
@@ -172,7 +174,7 @@ def trace_report_markdown(report: dict[str, Any]) -> str:
               f"- Structural span edges: {observation['structural_span_edges']}; declared dependency edges: {observation['declared_dependency_edges']}",
               "", "### Candidate failure dependency paths", ""]
     paths = observation["candidate_failure_paths"]
-    lines += ["- " + " → ".join(f"`{safe(span_id)}`" for span_id in path) for path in paths] or ["No declared failure path was observed."]
+    lines += ["- " + " â†’ ".join(f"`{safe(span_id)}`" for span_id in path) for path in paths] or ["No declared failure path was observed."]
     lines += ["", "### Observed graph edges", "",
               "| Evidence span | From | To | Kind | Decision |",
               "| --- | --- | --- | --- | --- |"]

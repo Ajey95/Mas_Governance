@@ -16,6 +16,33 @@ export interface Scenario {
   provenance?: string;
 }
 
+export interface UsageCounts {
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cached_input_tokens: number | null;
+  cache_write_tokens: number | null;
+  total_tokens: number | null;
+  estimated_usd: string | null;
+}
+
+export interface ModelUsage extends UsageCounts {
+  provider: string;
+  model: string;
+  billing: "estimated" | "unpriced" | "local";
+  rates: {
+    source: string;
+    input_per_million: string;
+    cached_per_million: string;
+    output_per_million: string;
+  } | null;
+}
+
+export interface RunUsage extends UsageCounts {
+  model_steps: number;
+  priced_steps: number;
+  local_steps: number;
+}
+
 export interface Span {
   span_id: string;
   trace_id: string;
@@ -31,6 +58,7 @@ export interface Span {
   policy_decision: string | null;
   latency_ms: number;
   token_usage: number | null;
+  model_usage?: ModelUsage | null;
   failure_label: string | null;
   metadata: Record<string, unknown>;
 }
@@ -46,6 +74,7 @@ export interface Trace {
   final_response: string;
   blocked: boolean;
   spans: Span[];
+  usage?: RunUsage | null;
   scenario?: Scenario | null;
 }
 
@@ -74,7 +103,15 @@ export interface EvaluationResult {
 
 export interface GraphNode { id: string; label: string; kind: "agent" | "tool" | "graph_node"; namespace?: string; policy?: string; is_root_failure?: boolean }
 export interface GraphEdge { id: string; source: string; target: string; kind: string; span_id: string; decision: string | null; failure_label: string | null; is_root_failure: boolean; is_propagated_failure: boolean }
+export interface Diagnosis {
+  links: { source: string; target: string; kind: string }[];
+  candidates: { span_id: string; reason: string; path: string[]; rank: number }[];
+  runtime_roots: string[];
+  endpoints: string[];
+}
+
 export interface AgentToolGraph {
+  diagnosis?: Diagnosis;
   trace_id: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
@@ -93,6 +130,7 @@ export interface FindingsReport { trace_id: string; scenario_id: string; status:
 export interface ApprovalRequest { request_id: string; trace_id: string; scenario_id: string; agent: string; tool: string | null; parameters: Record<string, unknown>; created_at: string; status: string }
 
 export interface DashboardPayload {
+  local_study?: boolean;
   dataset: { scenarios: Scenario[] };
   results: EvaluationResult[];
   summary: {

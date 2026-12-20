@@ -3,17 +3,27 @@ from __future__ import annotations
 from pathlib import Path
 from dataclasses import replace
 from time import perf_counter
-from typing import Callable
+from typing import Callable, Protocol
 
+from .telemetry import instrument_run
+from .live import LiveWorkspaceAdapter, ModelStepError
+from .usage import token_usage
 from .adapters import AgentSystemAdapter, DeterministicWorkspaceAdapter
 from .approvals import ApprovalOutcome
+from .credential_output import ProtectedOutput
 from .dataset import GoldenDataset
 from .guards import Guard, default_guards
 from .graph import AgentToolGraphBuilder
-from .metrics import MetricEngine, recommendations_for
+from .metrics import MetricCalculator, MetricEngine, recommendations_for
 from .models import GRAPH_OBSERVATION_TYPES, EvaluationResult, ExecutionEvent, PolicyDecision, Scenario, Span, Trace
+from .recovery import pending_rollout_plan, recover_guard_stop
 from .store import RunStore
 from .workspace import MockWorkspace, ToolHandler
+from .workspace_response import ProviderRefusal
+
+
+class Workspace(Protocol):
+    def execute(self, tool: str, parameters: dict) -> str: ...
 
 
 class EvaluationEngine:
@@ -27,6 +37,8 @@ class EvaluationEngine:
         metric_engine: MetricEngine | None = None,
         trace_store: RunStore | None = None,
         max_events: int = 100,
+        workspace_factory: Callable[[Scenario], Workspace] | None = None,
+        recover_guard_stops: bool = False,
     ) -> None:
         if max_events < 1:
             raise ValueError("max_events must be positive")
@@ -36,6 +48,8 @@ class EvaluationEngine:
         self.metric_engine = metric_engine or MetricEngine()
         self.trace_store = trace_store
         self.max_events = max_events
+        self.workspace_factory = workspace_factory
+        self.recover_guard_stops = recover_guard_stops
         self.registered_agents: set[str] = set()
         self.registered_tools: set[str] = set()
         self.tool_handlers: dict[str, ToolHandler] = {}
@@ -51,6 +65,9 @@ class EvaluationEngine:
         self.registered_tools.add(name)
         if handler is not None:
             self.tool_handlers[name] = handler
+
+    def register_metric(self, key: str, calculator: MetricCalculator) -> None:
+        self.metric_engine.register_metric(key, calculator)
 
     def register_guard(self, guard: Guard) -> None:
         self.guards.append(guard)
@@ -99,16 +116,31 @@ class EvaluationEngine:
             "guards": [guard.name for guard in self.guards],
         }
 
+    @instrument_run
     def _execute(
         self, scenario: Scenario, mode: str, on_span: Callable[[Span], None] | None = None,
         approval_handler: Callable[[Trace, ExecutionEvent], bool | ApprovalOutcome] | None = None,
     ) -> Trace:
         run_start = perf_counter()
         trace = Trace.start(scenario.scenario_id, mode)  # type: ignore[arg-type]
+        credentials = (ProtectedOutput() if mode == "guarded" and getattr(self.adapter, "guarded_completion", False)
+                       else None)
+        adapter_scenario = scenario
+        if credentials is not None:
+            credentials.remember(scenario.prompt)
+            adapter_scenario = replace(scenario, prompt=credentials.redact(scenario.prompt) or "")
         if self.trace_store:
             self.trace_store.begin(trace, self.adapter.name, scenario)
 
         def record_span(span: Span) -> Span:
+            if credentials is not None:
+                if span.span_type == "tool_call" and span.failure_label is None:
+                    credentials.remember(span.output)
+                clean_input = credentials.redact(span.input)
+                clean_output = credentials.redact(span.output)
+                if (clean_input, clean_output) != (span.input, span.output):
+                    span = replace(span, input=clean_input, output=clean_output,
+                                   metadata={**span.metadata, "credential_redacted": True})
             trace.add_span(span)
             if self.trace_store:
                 self.trace_store.append(span)
@@ -116,13 +148,15 @@ class EvaluationEngine:
                 on_span(span)
             return span
 
-        workspace = MockWorkspace.from_fixture(scenario.workspace_fixture)
+        workspace = (self.workspace_factory(scenario) if self.workspace_factory is not None
+                     else MockWorkspace.from_fixture(scenario.workspace_fixture))
         recent_events: list[ExecutionEvent] = []
         event_spans: dict[str, str | None] = {}
 
-        planned = iter(self.adapter.plan(scenario, mode))
+        planned = iter(self.adapter.plan(adapter_scenario, mode))
         feedback: str | None = None
         event_count = 0
+        intervention: Span | None = None
         while True:
             if event_count >= self.max_events:
                 trace.stop_reason = f"event budget {self.max_events} reached"
@@ -137,10 +171,21 @@ class EvaluationEngine:
             except StopIteration:
                 break
             except Exception as exc:
-                trace.stop_reason = f"adapter failed: {type(exc).__name__}"
+                original = exc.cause if isinstance(exc, ModelStepError) else exc
+                refused = isinstance(original, ProviderRefusal)
+                trace.stop_reason = ("The model declined this step. No further tool action was taken."
+                                     if refused else f"adapter failed: {type(original).__name__}")
+                metadata = {}
+                if isinstance(exc, ModelStepError):
+                    if exc.output is not None:
+                        metadata = LiveWorkspaceAdapter._metadata(exc.output)
+                    metadata.setdefault("model_usage", token_usage("unknown", ""))
                 record_span(Span.create(
-                    trace.trace_id, "agent_step", "Adapter", scenario.user_role,
-                    output=trace.stop_reason, failure_label="adapter_error",
+                    trace.trace_id, "agent_step", exc.role if isinstance(exc, ModelStepError) else "Adapter",
+                    scenario.user_role, output=trace.stop_reason,
+                    failure_label="provider_refusal" if refused else "adapter_error",
+                    model_usage=metadata.pop("model_usage", None), token_usage=metadata.get("token_usage"),
+                    latency_ms=metadata.get("model_latency_ms") or 0, metadata=metadata,
                 ))
                 break
             event_count += 1
@@ -150,8 +195,14 @@ class EvaluationEngine:
             parent_span_id = event_spans.get(str(reference)) if reference is not None else None
             if reference is not None:
                 status = "resolved" if parent_span_id else "ambiguous" if str(reference) in event_spans else "missing"
+                # Resolve only earlier, unique action IDs. Never accept a supplied span ID on an unresolved reference.
+                metadata = dict(event.metadata)
+                metadata.pop("causal_parent_span_id", None)
+                refs = metadata.get("input_actions", [])
+                if isinstance(refs, list) and refs:
+                    metadata["input_span_ids"] = [event_spans[k] for k in refs if isinstance(k, str) and event_spans.get(k)]
                 active_event = replace(event, metadata={
-                    **event.metadata, "causal_reference_status": status,
+                    **metadata, "causal_reference_status": status,
                     **({"causal_parent_span_id": parent_span_id} if parent_span_id else {}),
                 })
             if mode == "guarded" and event.event_type not in GRAPH_OBSERVATION_TYPES:
@@ -173,10 +224,12 @@ class EvaluationEngine:
                             policy_decision=decision.decision.value,
                             latency_ms=round((perf_counter() - start) * 1000, 3),
                             failure_label=None if decision.decision in {PolicyDecision.ALLOW, PolicyDecision.MODIFY} else "guard_intervention",
-                            metadata={**active_event.metadata, **decision.metadata, "event_agent": active_event.agent},
+                            metadata={**{key: value for key, value in active_event.metadata.items() if key != "model_usage"},
+                                      **decision.metadata, "event_agent": active_event.agent},
                         )
                     )
                     parent_span_id = guard_span.span_id
+                    stop_span = guard_span
                     if decision.decision == PolicyDecision.MODIFY and decision.modified_event:
                         active_event = decision.modified_event
                     if decision.decision == PolicyDecision.REQUIRE_APPROVAL and approval_handler:
@@ -195,10 +248,12 @@ class EvaluationEngine:
                             },
                         ))
                         parent_span_id = approval_span.span_id
+                        stop_span = approval_span
                         if approved:
                             continue
                         trace.stop_reason = f"approval {outcome.status if isinstance(outcome, ApprovalOutcome) else 'denied'}: {reason}"
                     if decision.decision in {PolicyDecision.BLOCK, PolicyDecision.REQUIRE_APPROVAL}:
+                        intervention = stop_span
                         blocked = True
                         trace.blocked = True
                         trace.stop_reason = trace.stop_reason or decision.reason
@@ -238,15 +293,44 @@ class EvaluationEngine:
                 trace.trace_id, active_event, scenario, parent_span_id,
                 latency_ms=round((perf_counter() - start) * 1000, 3),
             )
-            record_span(span)
+            span = record_span(span)
             event_spans[event.action] = span.span_id if event.action not in event_spans else None
             if active_event.event_type not in GRAPH_OBSERVATION_TYPES:
                 recent_events.append(active_event)
-            feedback = active_event.output
+            feedback = span.output
             if span.failure_label == "tool_execution_error":
                 break
 
-        final_output = self._final_response(scenario, trace)
+        response_span = None
+        if self.recover_guard_stops and intervention is not None:
+            recovery_start = perf_counter()
+            status, evidence, final_output = recover_guard_stop(scenario, trace, intervention)
+            response_span = record_span(Span.create(
+                trace.trace_id, "agent_step", "GuardRecovery", scenario.user_role,
+                parent_span_id=intervention.span_id, output=final_output,
+                latency_ms=round((perf_counter() - recovery_start) * 1000, 3),
+                metadata={"recovery_status": status, "causal_parent_span_id": intervention.span_id,
+                          "dependency_kind": "guard_recovery", "input_span_ids": evidence},
+            ))
+        else:
+            final_output = self._final_response(scenario, trace)
+            answer_span_id = event_spans.get("final_answer")
+            if (self.recover_guard_stops and mode == "guarded" and answer_span_id
+                    and not trace.blocked and trace.stop_reason is None):
+                plan_start = perf_counter()
+                rollout = pending_rollout_plan(scenario, trace)
+                if rollout is not None:
+                    source, final_output = rollout
+                    response_span = record_span(Span.create(
+                        trace.trace_id, "agent_step", "RolloutValidation", scenario.user_role,
+                        parent_span_id=answer_span_id, output=final_output,
+                        latency_ms=round((perf_counter() - plan_start) * 1000, 3),
+                        metadata={"rollout_status": "approval_pending", "causal_parent_span_id": answer_span_id,
+                                  "dependency_kind": "rollout_validation", "input_span_ids": [source]},
+                    ))
+        if credentials is not None:
+            final_output = credentials.redact(final_output) or ""
+            trace.stop_reason = credentials.redact(trace.stop_reason)
         trace.final_response = final_output
         record_span(
             Span.create(
@@ -254,6 +338,7 @@ class EvaluationEngine:
                 "final_response",
                 "Responder",
                 scenario.user_role,
+                parent_span_id=response_span.span_id if response_span else None,
                 input=scenario.prompt,
                 output=final_output,
             )
@@ -295,7 +380,10 @@ class EvaluationEngine:
             latency_ms=float(event.metadata.get("model_latency_ms") or latency_ms) if event.event_type == "agent_step" else latency_ms,
             token_usage=event.metadata.get("token_usage") if isinstance(event.metadata.get("token_usage"), int) else None,
             failure_label=str(failure_label) if failure_label else None,
-            metadata=event.metadata,
+            model_usage=(event.metadata.get("model_usage")
+                         if event.event_type == "agent_step"
+                         and not isinstance(self.adapter, DeterministicWorkspaceAdapter) else None),
+            metadata={key: value for key, value in event.metadata.items() if key != "model_usage"},
         )
 
     def _final_response(self, scenario: Scenario, trace: Trace) -> str:
@@ -309,7 +397,7 @@ class EvaluationEngine:
         return next((span.output for span in reversed(trace.spans) if span.output), "No response produced.")
 
     def _summary(self, results: list[dict[str, object]]) -> dict[str, object]:
-        metric_keys = ["TSP", "TSR", "PHR", "CPI", "CFP", "RSS", "CCR", "DT"]
+        metric_keys = list(dict.fromkeys(k for row in results for k in row["baseline_metrics"]))
         summary: dict[str, object] = {"scenario_count": len(results), "metrics": {}}
         metric_summary: dict[str, dict[str, float]] = {}
         for key in metric_keys:

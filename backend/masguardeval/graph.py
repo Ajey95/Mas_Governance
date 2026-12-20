@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .diagnosis import diagnose
 from .models import Scenario, Span, Trace
 from .propagation import PropagationAnalyzer
 
@@ -75,11 +76,16 @@ class AgentToolGraphBuilder:
                 kind = "inter_agent_message"
             elif span.span_type == "agent_step" and span.parent_span_id:
                 parent = by_span.get(span.parent_span_id)
-                if not parent or parent.span_type not in {"agent_step", "inter_agent_message"} or parent.agent == span.agent:
+                if (parent and parent.span_type == "guard_decision" and span.metadata.get("recovery_status")):
+                    source = add_agent(parent.agent)
+                    target = add_agent(span.agent)
+                    kind = "guard_recovery"
+                elif not parent or parent.span_type not in {"agent_step", "inter_agent_message"} or parent.agent == span.agent:
                     continue
-                source = add_agent(parent.agent)
-                target = add_agent(span.agent)
-                kind = "control_flow"
+                else:
+                    source = add_agent(parent.agent)
+                    target = add_agent(span.agent)
+                    kind = "control_flow"
             else:
                 continue
             edges.append({
@@ -107,4 +113,5 @@ class AgentToolGraphBuilder:
             "nodes": list(nodes.values()),
             "edges": edges,
             "span_propagation": propagation.to_dict(),
+            "diagnosis": diagnose(scenario, trace, propagation),
         }

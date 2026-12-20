@@ -17,6 +17,8 @@ DIST = FRONTEND / "dist"
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--trace-db", type=Path, default=ROOT / "reports" / "runs.sqlite3",
+                        help="SQLite file to browse in Saved runs.")
     parser.add_argument("--skip-build", action="store_true", help="Use an existing frontend/dist build")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
@@ -30,10 +32,12 @@ def main() -> None:
         environment.pop(name, None)
     environment.update({
         "MASGUARDEVAL_REQUIRE_SITE_AUTH": "0",
+        "MASGUARDEVAL_LOCAL_STUDY": "1",
         "MASGUARDEVAL_REQUIRE_USER_AUTH": "0",
         "MASGUARDEVAL_FRONTEND_DIST": str(DIST),
         "MASGUARDEVAL_DATASET_PATH": str(ROOT / "datasets" / "golden_scenarios.json"),
-        "MASGUARDEVAL_TRACE_DB": str(ROOT / "reports" / "runs.sqlite3"),
+        "MASGUARDEVAL_TRACE_DB": str(args.trace_db.resolve()),
+        "MASGUARDEVAL_APPROVAL_DB": str(ROOT / "reports" / "approvals.sqlite3"),
         "PYTHONPATH": str(ROOT / "backend") + os.pathsep + environment.get("PYTHONPATH", ""),
     })
 
@@ -47,7 +51,7 @@ def main() -> None:
 
     print(f"Local dashboard: http://127.0.0.1:{args.port}", flush=True)
     subprocess.run([sys.executable, "-m", "uvicorn", "masguardeval.web:app",
-                    "--host", "127.0.0.1", "--port", str(args.port)],
+                    "--no-proxy-headers", "--host", "127.0.0.1", "--port", str(args.port)],
                    cwd=ROOT, env=environment, check=True)
 
 

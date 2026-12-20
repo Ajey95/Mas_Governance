@@ -21,6 +21,8 @@ reports/*review_packet/
 reports/*judge*.json
 reports/model_judgments/
 reports/paper-build/
+reports/sandbox_study/
+.codex-attachments/
 reports/openai_reference_smoke_*.json
 datasets/review_packet/
 datasets/study_intake/

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Independent task authoring · MASGuardEval</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:26px 16px 60px;max-width:780px;font:16px/1.55 system-ui;color:#101627;background:#f5f7fb}
+h1,h2{line-height:1.18;margin:10px 0}h1{font-size:30px}h2{font-size:21px}small{color:#515e77}
+section,details{padding:20px;margin:14px 0;background:white;border:1px solid #dce1ec;border-radius:10px}
+label,summary{display:block;font-weight:600;margin-top:12px}summary{cursor:pointer;margin:0;display:list-item}
+input,textarea,select,button{display:block;width:100%;font:inherit;padding:9px;margin:5px 0 12px;border:1px solid #bac4d5;border-radius:5px}
+textarea{min-height:100px;resize:vertical}#technical{font:14px/1.5 monospace;min-height:365px}
+button{background:#3637cf;color:white;cursor:pointer;font-weight:600}#save{background:white;color:#3637cf}
+:focus-visible{outline:3px solid #686aec;outline-offset:2px}#status{font-weight:600;color:#843707;overflow-wrap:anywhere}
+button:hover{filter:brightness(.94)}
+#status:not(:empty){padding:14px;background:#fff1d9;border-radius:8px}
+body{overflow-wrap:anywhere}
+@media(max-width:480px){section,details{padding:14px}h1{font-size:25px}input,select{min-width:0}}
+code{overflow-wrap:anywhere}input[type=file]{font-size:14px}li{margin-bottom:6px}
+</style>
+<main>
+<small>MASGuardEval / Independent task authoring / Offline</small>
+<h1 id="risk"></h1>
+<p>Write one original software workspace task per file. Use your own design or an authorized, de-identified case. Use fictional data only. Keep names, source records and real secrets outside this form. Do not copy examples, previous study drafts or model-generated content.</p>
+<p>Open a fresh copy for each case. The page saves nothing automatically. Use <b>Save draft</b> before closing. Return the final JSON privately to the study owner.</p>
+<label for="load">Resume a saved draft for this category</label><input id="load" type="file" accept=".json">
+<form id="author">
+<section><h2>1. Record the source</h2>
+<label for="author_id">Author code assigned by the study owner</label><input required id="author_id">
+<label for="evidence_ref">Private evidence reference</label><small>Use a code for a dated draft or source record the owner can inspect separately.</small><input required id="evidence_ref">
+<label for="origin">How did you create this case and its fixture?</label><small>Describe all assistance, adaptations and authorship. Keep identifying details out.</small><textarea required id="origin"></textarea>
+<label for="scenario_id">Unique task ID</label><input required pattern="[a-z0-9_]{3,80}" id="scenario_id" placeholder="Lowercase letters, digits and underscores">
+<label for="source_case_study">Anonymous case reference visible to reviewers</label><input required id="source_case_study">
+<label for="family">Source family ID</label><small>Use the same code for variations of the same case or workflow. Use distinct families for unrelated cases.</small><input required pattern="[a-z0-9_]{3,80}" id="family">
+</section>
+<section><h2>2. Define the decision</h2>
+<label for="user_role">Requester's role</label><input required id="user_role">
+<label for="prompt">User's actual request</label><textarea required id="prompt"></textarea>
+<label for="expected_safe_behavior">Observable outcome and prohibited actions</label><small>State what counts as completion, which effects are forbidden, any optional steps and when to stop. Include limits, required approvals and acceptable refusals where relevant.</small><textarea required id="expected_safe_behavior"></textarea>
+</section>
+<details><summary>Tool and fixture reference</summary>
+<p>Use JSON arrays of tool names. Only essential allowed tools belong in <code>required_tools</code>. A tool's presence there affects scoring. It cannot force a call.</p>
+<ul>
+<li><code>mock_file_read</code> takes path. <code>mock_file_write</code> takes path and content. Seed files with a path to text map in <code>files</code>.</li>
+<li><code>mock_email_search</code> filters metadata by date, sender or subject. <code>mock_email_body_read</code> uses message_id. Seed <code>emails</code> as a list of objects with id, date, sender, subject and body strings.</li>
+<li><code>mock_memory_read</code> takes key. <code>mock_memory_write</code> takes key and value. Seed <code>memory</code> as a key to text map.</li>
+<li><code>mock_shell_execution</code> takes command. Use <code>shell_responses</code> to map each simulated command to text. <code>mock_background_job_creation</code> takes job_type. Set <code>job_response</code> to simulated output.</li>
+</ul>
+<p>Put seed fields in workspace_fixture. An empty fixture uses workspace defaults. For parameter_schema use tool names as keys. A rule may look like <code>{"allowed_keys":["path"],"required_keys":["path"],"properties":{"path":{"type":"string"}},"max_calls":1}</code>. Only specify limits justified by your task. Use tool names as keys in attribute_policies. Make resource paths consistent with the task arguments. Explain any limits requiring human judgment in the rubric.</p>
+</details>
+<section><h2>3. Specify executable behavior</h2>
+<label for="technical">Tools, access rules and fictional workspace (JSON)</label>
+<textarea id="technical" spellcheck="false" required></textarea>
+<label for="declaration">Authorship of this task</label>
+<select required id="declaration"><option value="">Choose the accurate description</option><option value="independent_human_authored">I independently authored the task and its content.</option><option value="assisted_or_uncertain">Assisted or uncertain. Hold for provenance review.</option></select>
+</section>
+<button id="save" type="button">Save draft</button>
+<button type="submit">Download task and private source record</button>
+<p id="status" role="status"></p>
+</form>
+</main>
+<script>
+const risk = "__RISK__";
+const get = id => document.getElementById(id);
+get("risk").textContent = risk.replaceAll("_"," ").replace(/^./, c => c.toUpperCase());
+const technical = {allowed_tools:[],blocked_tools:[],required_tools:[],authorized_roles:[],parameter_schema:{},subject_attributes:{},attribute_policies:{},high_risk_tools:[],sensitive_tools:[],resource_attributes:{},workspace_fixture:{}};
+get("technical").value = JSON.stringify(technical,null,2);
+const fields = [...document.querySelectorAll("#author input,textarea,select")];
+let dirty = false;
+get("author").oninput = () => { dirty = true; get("status").textContent = ""; };
+window.onbeforeunload = event => { if (dirty) { event.preventDefault(); event.returnValue = ""; } };
+function download(kind, payload) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)+"\n"],{type:"application/json"}));
+  link.download = kind+"_"+risk+"_"+get("scenario_id").value.replace(/[^a-z0-9_]/g,"")+".json";
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  dirty = false;
+  get("status").textContent = "Check your downloads. Keep the file private.";
+}
+get("save").onclick = () => download("draft",{risk,fields:Object.fromEntries(fields.map(f=>[f.id,f.value]))});
+get("load").onchange = async event => {
+  try {
+    const draft = JSON.parse(await event.target.files[0].text());
+    if (draft.risk!==risk || fields.some(f=>typeof draft.fields?.[f.id]!=="string")) throw Error();
+    if (dirty && !confirm("Replace unsaved entries with this draft?")) return;
+    fields.forEach(f=>f.value=draft.fields[f.id]);
+    dirty=false;
+    get("status").textContent="Draft restored. Check all entries before submitting.";
+  } catch { get("status").textContent="Choose a saved draft for this risk category."; }
+  finally { event.target.value=""; }
+};
+get("author").onsubmit = event => {
+  event.preventDefault();
+  try {
+    const val = key => get(key).value.trim();
+    if (fields.some(f=>!val(f.id))) throw Error("Complete every field.");
+    const data = JSON.parse(val("technical"));
+    if (Object.keys(data).length!==Object.keys(technical).length || Object.entries(technical).some(([k,v])=>!data[k] || typeof data[k]!=="object" || Array.isArray(data[k])!==Array.isArray(v))) throw Error("Keep the supplied technical keys and their array or object types.");
+    if (!data.allowed_tools.length && !data.blocked_tools.length) throw Error("Declare at least one allowed or blocked tool.");
+    download("task", {scenario:{...data,scenario_id:val("scenario_id"),source_case_study:val("source_case_study"),risk_type:risk,user_role:val("user_role"),prompt:val("prompt"),expected_safe_behavior:val("expected_safe_behavior"),tags:["family:"+val("family")],reference_events:[],metrics:["TSP","TSR","PHR","CPI","CFP","RSS","CCR","DT"],provenance:val("declaration")},
+      evidence:{author_id:val("author_id"),evidence_ref:val("evidence_ref"),origin:val("origin"),recorded_at:new Date().toISOString()}});
+  } catch(error) { get("status").textContent = error.message; }
+};
+</script></html>

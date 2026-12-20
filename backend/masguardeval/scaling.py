@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
@@ -58,7 +59,7 @@ class BatchEvaluationExecutor:
         indexed_results: dict[int, EvaluationResult] = {}
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {
-                pool.submit(self.engine.evaluate, scenario_id): index
+                pool.submit(copy_context().run, self.engine.evaluate, scenario_id): index
                 for index, scenario_id in enumerate(scenario_ids)
             }
             for future in as_completed(futures):

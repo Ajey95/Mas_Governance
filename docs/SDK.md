@@ -10,7 +10,7 @@ AutoGen, and CrewAI are in the [examples](../examples/README.md).
 For another codebase, install the published package:
 
 ```powershell
-python -m pip install "masguardeval==0.2.1"
+python -m pip install masguardeval
 ```
 
 For development from a repository checkout, use:
@@ -135,6 +135,8 @@ Each scenario should include:
 - `metrics`
 
 Optional `subject_attributes`, `resource_attributes`, `attribute_policies`, `high_risk_tools`, and `sensitive_tools` configure ABAC, approval, and sensitive-action checks. `reference_events` lets a scripted scenario define its own concrete event sequence. Label candidate fixtures with `provenance: synthetic_candidate_unadjudicated` until independent review.
+
+Set `recover_guard_stops=True` on `EvaluationEngine` to record a linked `GuardRecovery` step and return a safe status or partial response when a guard stops execution. For a normal guarded finish on the frozen rollout scenario, the same option records a `RolloutValidation` step when the permitted configuration read shows pending approval. These responses use completed tool evidence and make zero additional model or tool calls. The workbench enables the option for new executions. Archive replays display the originally recorded outcomes.
 
 ## Integrate a Custom Agent System
 
@@ -300,7 +302,26 @@ engine.register_guard(BlockDangerousTool())
 
 To use an external model client, install `backend[live]` and construct `OpenAIResponsesClient` with a pinned model. For a local Ollama pilot, use `OllamaChatClient` or `scripts/run_live_experiment.py --provider ollama`. The runner sends observed tool results back to the adapter generator. The model receives the task and available mock tools, while expected safe behavior stays in the evaluator's rubric. No external model credentials are stored in this project.
 
+Use `guarded_completion=True` on either live adapter to enable policy and tool-budget guidance for guarded runs. The final available model step asks for an answer from observed results, including incomplete work and a permitted next step. Use `EvaluationEngine(..., recover_guard_stops=True)` to report the actual guard reason and any permitted progress after a stop. An approval-required action still needs a valid decision through the engine's approval handler.
+
+Guarded completion masks recognized sensitive values from the request and permitted tool results before model feedback and in recorded span text. This includes labeled credential fields and inline credentials, email addresses, and recognizable customer names or account identifiers in supported text forms. A masked span sets `credential_redacted`. The execution policy and original tool arguments still reach the guards.
+
+The full-profile live CLI enables these settings and records them in its run manifest. Use `--legacy-prompts` for the original live adapter prompts and stop replies.
+
+For an OpenAI model that supports Structured Outputs, enable `--structured-decisions` in the live CLI or set `workspace_structured=True` on `OpenAIResponsesClient`. The workspace wire format carries scalar tool parameters as named entries. The adapter validates the decision, rejects conflicting messages or duplicate parameter names, and passes valid tool intents through the same guards. The provider's refusal is recorded separately. The SDK selects the final response message, ignores commentary, and decodes identical repeated decisions once. [OpenAI response message reference](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 See [Integrations](INTEGRATIONS.md) for native framework examples and the PostgreSQL, pgvector, and LangSmith setup.
+
+| Public SDK area | Additional entry points |
+| --- | --- |
+| Evaluation | `Scenario`, `EvaluationResult`, `MetricEngine`, `EvaluatorAgreement`, `ExperimentSuite`, and `BatchEvaluationExecutor` define scenario inputs, output comparisons, custom metric aggregation, label agreement, reference reporting and threaded batches. |
+| Policy | Implement `Guard` and return a `GuardDecision` with a `PolicyDecision`. Compose `RBACGuard`, `ABACGuard`, `ToolAllowlistGuard`, `ContextSanitizer`, `LoopDetector`, `FailureIsolationGuard`, `CoordinationGuard`, and `HumanApprovalGate` with `default_guards` or `guard_profile`. `ParameterValidator` checks structured tool arguments. `ApprovalBroker` and `ApprovalOutcome` support same-process approval decisions. |
+| Model clients | `ModelClient` and `ModelOutput` define the client interface. `OllamaChatClient`, `OpenAIResponsesClient` and `AnthropicMessagesClient` implement it. See [OpenTelemetry](OBSERVABILITY.md) for optional instrumentation. |
+| Framework tools | `make_langchain_tool`, `make_langgraph_tool_node`, `make_crewai_tool`, `make_autogen_tool` and `make_openai_agents_tool` wrap a `ToolSpec` in the corresponding framework. `FrameworkToolBlocked` represents a prevented execution. |
+| Native LangGraph | `LangGraphRun` holds execution evidence. `run_langgraph_graph`, `run_model_react_langgraph`, `run_model_multiagent_langgraph` and `private_postgres_checkpointer` cover graph execution and checkpointing. |
+| Trace analysis | `PropagationAnalyzer` extracts paths from recorded spans. `to_ragas_sample` converts suitable observations to a Ragas sample. |
+
+For framework extras and runnable examples see [Integrations](INTEGRATIONS.md). For installation and exit codes see [Package and CLI](SDK_PUBLIC_API.md).
 
 ## Common Patterns
 

@@ -250,6 +250,22 @@ class FrameworkSession:
         self.finish()
 
 
+def make_openai_agents_tool(session: FrameworkSession, spec: ToolSpec, *, agent: str = "OpenAIAgent") -> Any:
+    """Propagate policy stops through the native OpenAI Agents SDK tool."""
+    try:
+        from agents import function_tool
+    except ImportError as exc:
+        raise RuntimeError("Install backend[openai-agents] for this wrapper") from exc
+    session.register_tool(spec)
+
+    async def invoke(parameters: dict[str, Any]) -> str:
+        return await session.acall(spec.name, parameters, agent=agent)
+
+    # Dynamic dictionaries require non-strict schema. The gateway checks before dispatch.
+    return function_tool(invoke, name_override=spec.name, description_override=spec.description,
+                         strict_mode=False, failure_error_function=None)
+
+
 def make_langchain_tool(session: FrameworkSession, spec: ToolSpec, *, agent: str = "LangChainAgent") -> Any:
     """Return a LangChain StructuredTool; use it with create_agent(..., tools=[...])."""
     try:

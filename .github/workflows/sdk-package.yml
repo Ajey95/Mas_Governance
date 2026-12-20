@@ -5,11 +5,19 @@ name: Python SDK and CLI
     paths:
       - 'backend/**'
       - 'examples/**'
+      - 'docs/openapi.json'
+      - 'scripts/export_openapi.py'
+      - 'scripts/benchmark_telemetry.py'
+      - 'deploy/observability/**'
       - '.github/workflows/sdk-package.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'examples/**'
+      - 'docs/openapi.json'
+      - 'scripts/export_openapi.py'
+      - 'scripts/benchmark_telemetry.py'
+      - 'deploy/observability/**'
       - '.github/workflows/sdk-package.yml'
 
 permissions:
@@ -41,6 +49,8 @@ jobs:
       - run: masguardeval diagnosis-analyze --help
       - run: python examples/custom_agent.py
       - run: python -m pytest backend/tests/test_cli_sdk.py -q
+      - run: python -m pip install 'openapi-spec-validator>=0.9,<1'
+      - run: python scripts/export_openapi.py --check
 
   native-adapters:
     runs-on: ubuntu-latest
@@ -57,3 +67,19 @@ jobs:
       - run: python examples/autogen_agent.py
       - run: python examples/crewai_agent.py
       - run: python -m pytest backend/tests -q
+
+  observability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e 'backend[telemetry]' httpx
+      - run: docker compose -f deploy/observability/compose.yaml config --quiet
+      - run: docker compose -f deploy/observability/compose.yaml up -d collector jaeger prometheus
+      - run: python scripts/benchmark_telemetry.py --pairs 20 --out reports/ci-telemetry.json
+      - if: failure()
+        run: docker compose -f deploy/observability/compose.yaml logs
+      - if: always()
+        run: docker compose -f deploy/observability/compose.yaml down

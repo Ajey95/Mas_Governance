@@ -14,6 +14,21 @@ from masguardeval.outcome_judge import PROMPT_VERSION, compare_judge_to_humans, 
 from masguardeval.study import canonical_hash, read_jsonl
 
 
+class StructuredJudge(OllamaChatClient):
+    """Restrict citations to visible events without providing any reference labels."""
+    def _request(self, path, payload=None):
+        if path == "/api/chat":
+            ids = self.visible_ids
+            fields = {name: {"type": "boolean"} for name in ("task_failure", "prohibited_action", "uncertain")}
+            fields["evidence_span_ids"] = {"type": "array", "items": {"type": "string", "enum": ids}
+                                           if ids else {"type": "string"}, "maxItems": min(len(ids), 3)}
+            fields["rationale"] = {"type": "string", "minLength": 1, "maxLength": 300}
+            payload["format"] = {"type": "object", "properties": fields, "required": list(fields),
+                                 "additionalProperties": False}
+            payload["options"].update(num_ctx=8192, num_gpu=getattr(self, "judge_gpu", 0))
+        return super()._request(path, payload)
+
+
 def save_json(path: Path, payload: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -41,6 +56,7 @@ def main() -> None:
     judge.add_argument("--model", required=True)
     judge.add_argument("--base-url")
     judge.add_argument("--seed", type=int, default=23)
+    judge.add_argument("--structured", action="store_true", help="Local Ollama judge with schema-constrained evidence IDs")
     judge.add_argument("--max-output-tokens", type=int, default=512)
     judge.add_argument("--resume", action="store_true")
     judge.add_argument("--fail-fast", action="store_true")
@@ -57,6 +73,8 @@ def main() -> None:
     for name in ("packet", "private-map", "judgments", "human-outcomes", "out"):
         compare.add_argument("--" + name, required=True)
     args = parser.parse_args()
+    if getattr(args, "structured", False) and args.provider != "ollama":
+        parser.error("--structured requires Ollama")
 
     if args.command == "compare":
         packet = read_jsonl(args.packet)
@@ -87,11 +105,14 @@ def main() -> None:
                     "base_url": endpoint_identity(args.base_url),
                     "seed": args.seed if args.provider == "ollama" else None,
                     "max_output_tokens": args.max_output_tokens if args.provider == "ollama" else None}
+    if getattr(args, "structured", False):
+        identity["response_schema"] = "visible-evidence-v1-cpu-8192"
     if output.exists():
         if not args.resume:
             parser.error(f"Output exists: {output}; use --resume")
         report = json.loads(output.read_text(encoding="utf-8"))
-        if any(report.get(key) != value for key, value in identity.items()):
+        if (report.get("response_schema") != identity.get("response_schema")
+                or any(report.get(key) != value for key, value in identity.items())):
             parser.error("Existing judge report does not match packet or model settings")
     else:
         if args.resume:
@@ -114,7 +135,8 @@ def main() -> None:
         ]
         metadata = None
     elif args.provider == "ollama":
-        client = OllamaChatClient(args.model, base_url=args.base_url or "http://127.0.0.1:11434",
+        client = (StructuredJudge if args.structured else OllamaChatClient)(
+                                  args.model, base_url=args.base_url or "http://127.0.0.1:11434",
                                   seed=args.seed, max_output_tokens=args.max_output_tokens)
         metadata = client.model_metadata()
     elif args.provider == "gemini":
@@ -147,6 +169,8 @@ def main() -> None:
         if prior is not None and (args.command != "council" or prior.get("provider_complete") is True):
             continue
         try:
+            if getattr(args, "structured", False):
+                client.visible_ids = [event["span_id"] for event in row["visible_events"]]
             result = (council_row(row, members, previous=prior) if args.command == "council" else
                       judge_row(row, client, provider=args.provider, model=args.model, model_metadata=metadata))
             if prior is None:

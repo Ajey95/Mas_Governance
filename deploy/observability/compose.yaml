@@ -1,0 +1,25 @@
+
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.144.0
+    command: ["--config=/etc/otelcol.yaml"]
+    ports: ["127.0.0.1:14318:4318"]
+    volumes: ["./collector.yaml:/etc/otelcol.yaml:ro"]
+  jaeger:
+    image: jaegertracing/jaeger:2.14.0
+    command: ["--config=/etc/masguardeval-jaeger.yaml"]
+    volumes: ["./jaeger.yaml:/etc/masguardeval-jaeger.yaml:ro"]
+    ports: ["127.0.0.1:16686:16686"]
+  prometheus:
+    image: prom/prometheus:v3.9.1
+    ports: ["127.0.0.1:19090:9090"]
+    volumes: ["./prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    image: grafana/grafana:12.3.2
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:13000:3000"]
+    volumes: ["./datasources.yaml:/etc/grafana/provisioning/datasources/masguardeval.yaml:ro"]

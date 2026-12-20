@@ -10,16 +10,19 @@ have separate provenance and are outside that license.
 From the repository root with Python 3.10+ and Node.js installed:
 
 ```powershell
-python -m pip install -e "backend[langgraph]"
+python -m pip install pytest httpx -e "backend[all-integrations]"
+python -m pip check
 python -m pytest backend/tests -q
 cd frontend
 npm ci
 npm run build
 ```
 
-Optional AutoGen and CrewAI tests need their corresponding package extras.
-The `backend[all-integrations]` extra installs all four framework adapters;
-integration examples use fictional local handlers.
+For a minimal installation, install `backend`, pytest and httpx and run
+`python -m pytest backend/tests/test_cli_sdk.py -q`. The full integration gate
+requires Python 3.12, psycopg, the framework extras and the provider SDKs.
+CI installs `backend[all-integrations]` for that gate. Study archive checks run
+only on a machine with the private reports. See [local verification](docs/STUDY_EXPLORER.md).
 
 ## Changes to execution and metrics
 

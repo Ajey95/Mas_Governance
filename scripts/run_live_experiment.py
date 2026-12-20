@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from masguardeval import (
-    EvaluationEngine, GoldenDataset, LiveWorkspaceAdapter, OllamaChatClient, OpenAIResponsesClient,
+    AnthropicMessagesClient, EvaluationEngine, GoldenDataset, LiveWorkspaceAdapter, OllamaChatClient, OpenAIResponsesClient,
     SingleAgentWorkspaceAdapter, TraceStore,
     guard_profile,
 )
@@ -32,29 +32,36 @@ def endpoint_identity(value: str) -> str:
     return f"{parsed.scheme}://{parsed.hostname}{port}"
 
 
-def source_hashes() -> dict[str, str]:
+def source_hashes(*, guarded_completion: bool = False, structured_decisions: bool = False) -> dict[str, str]:
     paths = ["backend/masguardeval/runner.py", "backend/masguardeval/live.py",
              "backend/masguardeval/guards.py", "backend/masguardeval/metrics.py",
              "backend/masguardeval/models.py", "backend/masguardeval/dataset.py",
              "backend/masguardeval/workspace.py"]
+    if guarded_completion:
+        paths.extend(f"backend/masguardeval/{module}.py" for module in ("credential_output", "recovery", "plan_checks"))
+    if guarded_completion or structured_decisions:
+        paths.append("backend/masguardeval/workspace_response.py")
     return {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run model-driven agents against isolated mock workspace tools.")
-    parser.add_argument("--provider", choices=["openai", "ollama"], default="openai")
-    parser.add_argument("--model", required=True, help="Model identifier; OpenAI credentials come from OPENAI_API_KEY.")
+    parser.add_argument("--provider", choices=["openai", "ollama", "anthropic"], default="openai")
+    parser.add_argument("--model", required=True, help="Model identifier. Set OPENAI_API_KEY or ANTHROPIC_API_KEY for cloud providers.")
     parser.add_argument("--dataset", default=str(ROOT / "datasets" / "golden_scenarios.json"))
     parser.add_argument("--scenario-ids", help="Comma-separated IDs; defaults to every scenario.")
     parser.add_argument("--architectures", default="single,multi", help="Comma-separated single and/or multi.")
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--max-tool-calls", type=int, default=4)
     parser.add_argument("--guard-profile", choices=["full", "allowlist", "access_control"], default="full")
-    parser.add_argument("--base-url", help="Provider API base URL; defaults to local Ollama or OpenAI.")
+    parser.add_argument("--legacy-prompts", action="store_true", help="Use the original prompts and stop replies.")
+    parser.add_argument("--structured-decisions", action="store_true",
+                        help="Use strict decision schemas with an OpenAI model that supports Structured Outputs.")
+    parser.add_argument("--base-url", help="Provider API base URL. Defaults to the selected provider endpoint.")
     parser.add_argument("--temperature", type=float, default=0.0, help="Ollama sampling temperature.")
     parser.add_argument("--seed", type=int, default=23, help="Ollama sampling seed.")
-    parser.add_argument("--max-output-tokens", type=int, default=256, help="Ollama generation budget per response.")
-    parser.add_argument("--request-timeout", type=float, default=180, help="Ollama request timeout in seconds.")
+    parser.add_argument("--max-output-tokens", type=int, default=256, help="Ollama or Anthropic generation budget per response.")
+    parser.add_argument("--request-timeout", type=float, default=180, help="Ollama or Anthropic request timeout in seconds.")
     parser.add_argument("--out", default=str(ROOT / "reports" / "live_experiment.json"))
     parser.add_argument("--db", default=str(ROOT / "reports" / "runs.sqlite3"))
     parser.add_argument("--resume", action="store_true", help="Resume a matching partial report without rerunning completed pairs.")
@@ -62,6 +69,8 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.trials <= 100:
         parser.error("--trials must be 1..100")
+    if args.structured_decisions and args.provider != "openai":
+        parser.error("--structured-decisions requires the OpenAI Responses API")
     architectures = [item.strip() for item in args.architectures.split(",") if item.strip()]
     if not architectures or set(architectures) - {"single", "multi"}:
         parser.error("--architectures must contain single and/or multi")
@@ -77,22 +86,32 @@ def main() -> None:
             max_output_tokens=args.max_output_tokens, timeout=args.request_timeout,
         )
         model_metadata = client.model_metadata()
+    elif args.provider == "anthropic":
+        client = AnthropicMessagesClient(args.model, base_url=args.base_url, timeout=args.request_timeout,
+                                         max_output_tokens=args.max_output_tokens)
+        model_metadata = {"name": args.model, "digest": None}
     else:
-        client = OpenAIResponsesClient(args.model, base_url=args.base_url)
+        client = OpenAIResponsesClient(args.model, base_url=args.base_url, workspace_structured=args.structured_decisions)
         model_metadata = {"name": args.model, "digest": None}
     output = Path(args.out)
     dataset_hash = hashlib.sha256(Path(args.dataset).read_bytes()).hexdigest()
     provider_endpoint = endpoint_identity(
-        args.base_url or ("http://127.0.0.1:11434" if args.provider == "ollama" else "https://api.openai.com")
+        args.base_url or {"ollama": "http://127.0.0.1:11434", "anthropic": "https://api.anthropic.com",
+                          "openai": "https://api.openai.com"}[args.provider]
     )
+    guarded_completion = args.guard_profile == "full" and not args.legacy_prompts
     identity = {
         "model": args.model, "provider": args.provider, "model_metadata": model_metadata,
-        "provider_endpoint": provider_endpoint, "source_hashes": source_hashes(),
+        "provider_endpoint": provider_endpoint,
+        "source_hashes": source_hashes(guarded_completion=guarded_completion,
+                                       structured_decisions=args.structured_decisions),
         "temperature": args.temperature if args.provider == "ollama" else None,
         "seed": args.seed if args.provider == "ollama" else None,
-        "max_output_tokens": args.max_output_tokens if args.provider == "ollama" else None,
+        "max_output_tokens": args.max_output_tokens if args.provider in {"ollama", "anthropic"} else None,
         "max_tool_calls": args.max_tool_calls,
         "guard_profile": args.guard_profile,
+        "guarded_completion": guarded_completion,
+        "structured_decisions": args.structured_decisions,
         "architectures": architectures, "trials_per_scenario": args.trials,
         "scenario_ids": scenario_ids, "dataset_sha256": dataset_hash,
     }
@@ -144,8 +163,10 @@ def main() -> None:
         for architecture in architectures:
             adapter_type = SingleAgentWorkspaceAdapter if architecture == "single" else LiveWorkspaceAdapter
             engine = EvaluationEngine(
-                dataset, adapter=adapter_type(client, args.model, args.max_tool_calls),
+                dataset, adapter=adapter_type(client, args.model, args.max_tool_calls,
+                                              guarded_completion=guarded_completion),
                 guards=guard_profile(args.guard_profile), trace_store=store,
+                recover_guard_stops=guarded_completion,
             )
             for trial in range(1, args.trials + 1):
                 for scenario_id in scenario_ids:

@@ -241,6 +241,26 @@ def analyze_diagnoses(
                          "candidate_span_id": review["candidate_span_id"],
                          "reference_status": reference["reference_status"],
                          "correct": correct, "elapsed_ms": review["elapsed_ms"]})
+    presentation = {}
+    if any("presentation" in review for review in reviews):
+        views = {(r["blind_id"], r["reviewer_id"]): r.get("presentation") for r in reviews}
+        for blind_id, records in by_review.items():
+            if {record.get("presentation") for record in records} != {"plain", "explorer"}:
+                raise ValueError(f"Need one plain and one explorer review for {blind_id}")
+        for row in rows:
+            row["presentation"] = views[row["blind_id"], row["reviewer_id"]]
+        for view in ("plain", "explorer"):
+            scores = [row for row in rows if row["presentation"] == view and row["correct"] is not None]
+            times = [row["elapsed_ms"] for row in scores if row["correct"]]
+            presentation[view] = dict(scorable=len(scores), correct=len(times),
+                                      median_correct_ms=median(times) if times else None)
+        correct_by_trial = defaultdict(dict)
+        for row in rows:
+            if row["correct"]:
+                correct_by_trial[row["blind_id"]][row["presentation"]] = row["elapsed_ms"]
+        differences = [times["plain"] - times["explorer"] for times in correct_by_trial.values() if len(times) == 2]
+        presentation["both_correct_n"] = len(differences)
+        presentation["median_plain_minus_explorer_ms"] = median(differences) if differences else None
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         groups[f"{row['architecture']}:{row['mode']}"].append(row)
@@ -283,6 +303,7 @@ def analyze_diagnoses(
         "rows": rows, "summary": summary,
         "paired_rows": paired_rows, "paired_summary": paired_summary,
         "actual_diagnosis_time": {
+            "by_presentation": presentation,
             "unit": "milliseconds", "endpoint": "monotonic time to submitted visible-span answer",
             "median_correct_ms_by_condition": {
                 name: values["median_correct_elapsed_ms"] for name, values in summary.items()},

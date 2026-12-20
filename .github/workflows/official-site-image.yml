@@ -45,7 +45,8 @@ jobs:
                   if attempt == 19:
                       raise
                   time.sleep(1)
-          for path in ('/', '/docs/', '/docs/quickstart/', '/docs/sdk/', '/docs/metrics/'):
+          for path in ('/', '/docs/', '/docs/quickstart/', '/docs/sdk/', '/docs/metrics/', '/docs/cli/', '/docs/observability/',
+                       '/docs/study-explorer/', '/docs/root-cause-study/', '/docs/api/openapi.json'):
               with urllib.request.urlopen(base + path, timeout=5) as response:
                   assert response.status == 200, path
           for path in ('/openapi.json', '/dashboard', '/runs'):

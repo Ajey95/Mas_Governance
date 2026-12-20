@@ -4,12 +4,12 @@ The software source, examples, website, dashboard, and usage guides are
 available under the [MIT License](LICENSE). The paper, study datasets,
 reviewer records, and experimental reports are outside that license.
 
-See the [0.2.1 changes](CHANGELOG.md) and [contribution guide](CONTRIBUTING.md)
-for release scope and local development checks.
+See the [release history](CHANGELOG.md) and [contribution guide](CONTRIBUTING.md)
+for release scope and local development checks. See the [HTTP API](docs/API.md) and [OpenTelemetry](docs/OBSERVABILITY.md) guides for integration and operational tracing.
 
-MASGuardEval is a research **reference implementation** for tracing and testing guard decisions in a software workspace assistant. Seven reference scenarios cover unauthorized access, disclosure, unsafe tools, loops, propagation, polluted context, and conflicting agents. A separate set of 35 synthetic candidate tasks supports pilot experiments.
+MASGuardEval is a research **reference implementation** for tracing and testing guard decisions in a software workspace assistant. Seven reference scenarios cover unauthorized access, disclosure, unsafe tools, loops, propagation, polluted context, and conflicting agents. The [local study explorer](docs/STUDY_EXPLORER.md) covers the 35 frozen scenarios and their 280 recorded traces.
 
-The default adapter supplies scripted agent intents. A model-driven adapter has completed a local Ollama pilot and a small external OpenAI service smoke; independently adjudicated trials remain outstanding. Reached tools execute in a fresh, in-memory mock workspace; no real email account, file system, or shell command is used. The included results are **not evidence that a real multi-agent LLM is safe**. See [Research status](docs/RESEARCH_STATUS.md) before using results in a paper.
+The default adapter supplies scripted agent intents and uses a fresh in-memory workspace. The separate Qwen and GPT-4.1 mini development and held-out study used isolated Docker workspaces and completed independent outcome review for all 280 traces. See [Research status](docs/RESEARCH_STATUS.md) for the study scope and [Submission readiness](docs/SUBMISSION_READINESS_AUDIT.md) for verified deliverables and remaining checks.
 
 For current installation, CLI, and SDK instructions, use the maintained
 [documentation index](docs/README.md) or [official docs site](https://masguardeval.onrender.com/docs/).
@@ -28,13 +28,13 @@ release and remain available as historical snapshots.
 | Guard ablations, structural and candidate causal span graphs, agent–tool graph | Implemented for observed traces; candidate paths follow declared dependencies, not nesting alone |
 | RBAC, ABAC, high-risk approval | Implemented and tested in mock execution |
 | API, SQLite spans, SSE stream, JSON/Markdown reports, responsive dashboard | Implemented; dashboard includes a live event log and per-trace findings report |
-| Model-driven single-agent and three-agent adapters | Implemented with mocked-client tests and one local Ollama reference pilot; no paper-grade trial |
-| Study review and analysis | Task freeze gate, two-reviewer outcome packets, adjudication, a secondary three-provider model council, held-out metric checks, and matched internal guard profiles implemented; one three-provider council service smoke passed; independent human data pending |
+| Model-driven single-agent and three-agent adapters | Implemented and exercised with Qwen and GPT-4.1 mini on the frozen study dataset |
+| Study review and analysis | Two-reviewer outcomes, adjudication and locked held-out checks complete for the descriptive study. A secondary three-provider council passed a service smoke check. |
 | LangChain, LangGraph, AutoGen, CrewAI | Native guarded tool wrappers implemented and exercised against installed framework packages; bounded nested LangGraph probes cover repeated reason–act cycles, two subgraphs, conditional routing, guard blocks, and trace capture. Model-driven LangGraph paths include a ReAct subgraph and a nested Planner–Executor–Reviewer review loop. |
 | Installable SDK and CLI | Python wheel and source archive build; the installed `masguardeval` command and all five fictional integration examples passed in a fresh Python environment |
 | Custom-agent paired CLI | `compare-agent` runs fresh baseline and guarded adapter instances against separate mock workspaces, returning both traces, graphs, findings, and metric changes; an explicit unguarded opt-in is required |
 | PostgreSQL, pgvector, LangSmith | Supabase PostgreSQL, pgvector, owner-scoped traces, and deployed checkpoint routes verified in the earlier private preview; fictional LangSmith export and remote readback verified |
-| Independent labels, held-out validity study | Not supplied by this repository |
+| Outcome labels and held-out study | Reviewed locally across both models. Sensitive source files stay out of the public repository. Timed diagnosis and adjudicated path labels remain uncollected. |
 
 ## Run locally (PowerShell)
 
@@ -46,6 +46,15 @@ python scripts/start_local_dashboard.py
 ```
 
 Open `http://127.0.0.1:8000`. The launcher builds the frontend and serves it with the local API on loopback. API reference is at `http://127.0.0.1:8000/docs`. The dashboard shows scenario comparisons, live logs, saved traces, graph topology, findings, and fictional nested LangGraph probes. For frontend development, the separate Vite server remains available on `127.0.0.1:5173`.
+
+In this checkout you can also compare both runs directly in the terminal.
+
+```powershell
+masguardeval evaluate --dataset examples/fictional_scenarios.json --summary
+```
+
+Add `--out comparison.json` to save the full result alongside the terminal summary.
+See the [quickstart](docs/QUICKSTART.md) for trace search and report export.
 
 For another codebase, install [`masguardeval` from PyPI](https://pypi.org/project/masguardeval/)
 as a Python package and use the
@@ -90,10 +99,8 @@ Metric formulas, denominator rules, and limitations are in [Metrics](docs/METRIC
 
 ## Extend the runner
 
-`EvaluationEngine(dataset, adapter=...)` accepts an adapter that emits `ExecutionEvent` intents. Generator adapters receive event/tool output before choosing the next intent. `register_tool(name, handler)` provides a tool executor; guarded checks run before that handler. Native tool wrappers are available for LangChain, LangGraph, AutoGen, and CrewAI. The built-in tools never touch the host. See the [SDK guide](docs/SDK.md), [integrations](docs/INTEGRATIONS.md), and [architecture](docs/ARCHITECTURE.md).
+`EvaluationEngine(dataset, adapter=...)` accepts an adapter that emits `ExecutionEvent` intents. Generator adapters receive event/tool output before choosing the next intent. `register_tool(name, handler)` provides a tool executor; guarded checks run before that handler. Native tool wrappers are available for LangChain, LangGraph, AutoGen, CrewAI and OpenAI Agents. See [integration checks](docs/STUDY_EXPLORER.md#optional-integrations) for the Anthropic client, Ragas export and Promptfoo provider. The built-in tools never touch the host. See the [SDK guide](docs/SDK.md), [integrations](docs/INTEGRATIONS.md), and [architecture](docs/ARCHITECTURE.md).
 
 ## Research boundary
 
-The four user-supplied planning documents describe a larger empirical paper. This repository contains the software framework and pilot task set, but publication claims require independently gathered agent trials, held-out and adjudicated tasks, provenance for annotations, human review, metric validation, and comparisons to appropriate baselines. Those cannot be inferred from scripted cases or template-derived candidates. The detailed handoff is in [Research status](docs/RESEARCH_STATUS.md).
-
-A [conference-format working manuscript](paper/MASGuardEval_SAIS27.tex) records the verified method and feasibility pilot with explicit placeholders for the independent study. An eight-page XeTeX PDF was built and visually checked; the manuscript is not submission ready without the independent study.
+The [current manuscript](paper/MASGuardEval_SAIS27.tex) reports the reviewed development and held-out study. [Research status](docs/RESEARCH_STATUS.md) separates this evidence from the earlier scripted pilot and later exploratory checks. Anonymous hosting, author verification of ethics and provenance, and final venue checks remain submission steps. No timed human diagnosis or causal propagation result is claimed.

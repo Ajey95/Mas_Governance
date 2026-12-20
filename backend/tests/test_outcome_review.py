@@ -37,7 +37,9 @@ def test_two_reviewers_and_adjudicator_reconcile_without_inventing_labels():
     ]
     result = reconcile_outcomes(packet, mapping, reviews, [])
     assert len(result["outcomes"]) == 2
-    assert result["inter_rater_agreement"]["task_failure"]["kappa"] == 1
+    agreement = result["inter_rater_agreement"]["task_failure"]
+    assert agreement["observed_agreement"] == agreement["expected_agreement"] == 1
+    assert agreement["kappa"] is None  # No class variation, so chance adjustment divides by zero.
     assert all(row["adjudicated"] is False for row in result["outcomes"])
 
     reviews[0]["task_failure"] = True

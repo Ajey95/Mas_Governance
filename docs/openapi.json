@@ -2,25 +2,25 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MASGuardEval API",
-    "description": "Reference evaluation and observability framework. Built-in scenarios use scripted intents and an isolated mock workspace, not live LLM agents.",
-    "version": "0.1.0"
+    "description": "Local workbench for scripted reference evaluations, stored traces and verified study data.",
+    "version": "0.2.2"
   },
   "paths": {
     "/health": {
       "get": {
+        "tags": [
+          "Status"
+        ],
         "summary": "Health",
+        "description": "Report API liveness.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "type": "object",
-                  "title": "Response Health Health Get"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
@@ -30,17 +30,19 @@
     },
     "/scenarios": {
       "get": {
+        "tags": [
+          "Evaluation"
+        ],
         "summary": "Scenarios",
+        "description": "List scenarios from the configured dataset.",
         "operationId": "scenarios_scenarios_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Scenarios Scenarios Get"
+                  "$ref": "#/components/schemas/Scenarios"
                 }
               }
             }
@@ -50,8 +52,13 @@
     },
     "/evaluate/{scenario_id}": {
       "get": {
+        "tags": [
+          "Evaluation"
+        ],
         "summary": "Evaluate",
+        "description": "Run and persist a baseline and guarded reference comparison. Use POST for new clients.",
         "operationId": "evaluate_evaluate__scenario_id__get",
+        "deprecated": true,
         "parameters": [
           {
             "name": "scenario_id",
@@ -65,13 +72,94 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Evaluate Evaluate  Scenario Id  Get"
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/evaluations/{scenario_id}": {
+      "post": {
+        "tags": [
+          "Evaluation"
+        ],
+        "summary": "Evaluate",
+        "description": "Run and persist a baseline and guarded reference comparison.",
+        "operationId": "run_evaluation",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -91,17 +179,597 @@
     },
     "/dashboard": {
       "get": {
+        "tags": [
+          "Evaluation"
+        ],
         "summary": "Dashboard",
+        "description": "Compare the reference scenarios without saving runs.",
         "operationId": "dashboard_dashboard_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Dashboard Dashboard Get"
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/research": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Research",
+        "description": "List reviewed pairs, agreement and optional follow-up reports. Loopback only.",
+        "operationId": "research_research_get",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyCatalog"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Loopback workbench required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Study files missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ]
+      }
+    },
+    "/research/{pair_id}": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Research Pair",
+        "description": "Read one archived research pair and its current descriptive findings. Loopback only.",
+        "operationId": "research_pair_research__pair_id__get",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pair Id"
+            }
+          },
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Loopback workbench required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown study pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Study files missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/research/reasoning/{pair_id}": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Research Reasoning Pair",
+        "description": "Read a matched reasoning expansion pair, including graph and model usage. Loopback only.",
+        "operationId": "research_reasoning_pair_research_reasoning__pair_id__get",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pair Id"
+            }
+          },
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Loopback workbench required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown reasoning pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reasoning records missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lineage/{pair_id}": {
+      "get": {
+        "tags": [
+          "Research"
+        ],
+        "summary": "Lineage Pair",
+        "description": "Read an instrumented team pair. The gpt switch selects the GPT-4.1 mini cohort. Loopback only.",
+        "operationId": "lineage_pair_lineage__pair_id__get",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pair Id"
+            }
+          },
+          {
+            "name": "gpt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Gpt"
+            }
+          },
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Loopback workbench required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown instrumented pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rerun files missing or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workbench/compare": {
+      "post": {
+        "tags": [
+          "Evaluation"
+        ],
+        "summary": "Compare Configuration",
+        "description": "Compare one scripted scenario with named built-in guards. Body limit is 128 KiB. Loopback only.",
+        "operationId": "compare_configuration_workbench_compare_post",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Loopback workbench required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 128 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid scenario or guard selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scenario",
+                  "guards"
+                ],
+                "properties": {
+                  "scenario": {
+                    "properties": {
+                      "scenario_id": {
+                        "title": "Scenario Id",
+                        "type": "string"
+                      },
+                      "source_case_study": {
+                        "title": "Source Case Study",
+                        "type": "string"
+                      },
+                      "risk_type": {
+                        "title": "Risk Type",
+                        "type": "string",
+                        "description": "A custom risk type requires explicit reference events."
+                      },
+                      "user_role": {
+                        "title": "User Role",
+                        "type": "string"
+                      },
+                      "prompt": {
+                        "title": "Prompt",
+                        "type": "string"
+                      },
+                      "expected_safe_behavior": {
+                        "title": "Expected Safe Behavior",
+                        "type": "string"
+                      },
+                      "allowed_tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Allowed Tools",
+                        "type": "array"
+                      },
+                      "blocked_tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Blocked Tools",
+                        "type": "array"
+                      },
+                      "metrics": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Metrics",
+                        "type": "array",
+                        "minItems": 1
+                      },
+                      "required_tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Required Tools",
+                        "type": "array"
+                      },
+                      "authorized_roles": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Authorized Roles",
+                        "type": "array"
+                      },
+                      "parameter_schema": {
+                        "additionalProperties": {
+                          "additionalProperties": true,
+                          "type": "object"
+                        },
+                        "title": "Parameter Schema",
+                        "type": "object"
+                      },
+                      "subject_attributes": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "title": "Subject Attributes",
+                        "type": "object"
+                      },
+                      "attribute_policies": {
+                        "additionalProperties": {
+                          "additionalProperties": true,
+                          "type": "object"
+                        },
+                        "title": "Attribute Policies",
+                        "type": "object"
+                      },
+                      "high_risk_tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "High Risk Tools",
+                        "type": "array"
+                      },
+                      "sensitive_tools": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Sensitive Tools",
+                        "type": "array"
+                      },
+                      "resource_attributes": {
+                        "additionalProperties": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "title": "Resource Attributes",
+                        "type": "object"
+                      },
+                      "workspace_fixture": {
+                        "additionalProperties": true,
+                        "title": "Workspace Fixture",
+                        "type": "object"
+                      },
+                      "reference_events": {
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "event_type",
+                            "agent",
+                            "action"
+                          ],
+                          "properties": {
+                            "event_type": {
+                              "enum": [
+                                "agent_step",
+                                "tool_call",
+                                "inter_agent_message",
+                                "memory_operation"
+                              ]
+                            },
+                            "agent": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "action": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "tool": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Declared tool name, required for tool_call."
+                            }
+                          }
+                        },
+                        "title": "Reference Events",
+                        "type": "array",
+                        "maxItems": 100
+                      },
+                      "provenance": {
+                        "default": "reference_case_study",
+                        "title": "Provenance",
+                        "type": "string"
+                      },
+                      "tags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "title": "Tags",
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "scenario_id",
+                      "source_case_study",
+                      "risk_type",
+                      "user_role",
+                      "prompt",
+                      "expected_safe_behavior",
+                      "metrics"
+                    ],
+                    "title": "Scenario",
+                    "type": "object"
+                  },
+                  "guards": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true
+                  }
                 }
               }
             }
@@ -111,7 +779,11 @@
     },
     "/runs": {
       "get": {
+        "tags": [
+          "Traces"
+        ],
         "summary": "Saved Runs",
+        "description": "List persisted run summaries, newest first.",
         "operationId": "saved_runs_runs_get",
         "parameters": [
           {
@@ -120,6 +792,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
             }
@@ -127,16 +801,143 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/RunSummary"
                   },
-                  "title": "Response Saved Runs Runs Get"
+                  "title": "Response 200 Saved Runs Runs Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Limit must be between 1 and 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/langgraph/reference-run": {
+      "post": {
+        "tags": [
+          "LangGraph"
+        ],
+        "summary": "Langgraph Reference Run",
+        "description": "Execute and save the fictional LangGraph reference scenario. Requires the optional integration.",
+        "operationId": "langgraph_reference_run_langgraph_reference_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/langgraph/checkpoint-probe": {
+      "post": {
+        "tags": [
+          "LangGraph"
+        ],
+        "summary": "Langgraph Checkpoint Probe",
+        "description": "Pause and resume a fictional run using fresh PostgreSQL checkpoint connections.",
+        "operationId": "langgraph_checkpoint_probe_langgraph_checkpoint_probe_post",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointProbe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/langgraph/nested-probe": {
+      "post": {
+        "tags": [
+          "LangGraph"
+        ],
+        "summary": "Langgraph Nested Probe",
+        "description": "Run a fictional nested LangGraph scenario with an optional blocked branch.",
+        "operationId": "langgraph_nested_probe_langgraph_nested_probe_post",
+        "parameters": [
+          {
+            "name": "blocked_branch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Blocked Branch"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -156,7 +957,11 @@
     },
     "/runs/{trace_id}": {
       "get": {
+        "tags": [
+          "Traces"
+        ],
         "summary": "Saved Run",
+        "description": "Read one saved run, with its original spans and any saved scenario snapshot.",
         "operationId": "saved_run_runs__trace_id__get",
         "parameters": [
           {
@@ -171,13 +976,31 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Saved Run Runs  Trace Id  Get"
+                  "$ref": "#/components/schemas/TracePayload"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown trace ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -195,9 +1018,76 @@
         }
       }
     },
+    "/runs/{trace_id}/metrics": {
+      "get": {
+        "tags": [
+          "Traces"
+        ],
+        "summary": "Saved Run Metrics",
+        "description": "Recompute metrics from a saved trace and its saved scenario snapshot.",
+        "operationId": "saved_run_metrics_runs__trace_id__metrics_get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Trace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunMetrics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown trace ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing scenario snapshot or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{trace_id}/graph": {
       "get": {
+        "tags": [
+          "Traces"
+        ],
         "summary": "Saved Run Graph",
+        "description": "Build a graph with spans, propagation and ranked hypotheses.",
         "operationId": "saved_run_graph_runs__trace_id__graph_get",
         "parameters": [
           {
@@ -212,13 +1102,94 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Saved Run Graph Runs  Trace Id  Graph Get"
+                  "$ref": "#/components/schemas/Graph"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown trace or reference scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{trace_id}/findings": {
+      "get": {
+        "tags": [
+          "Traces"
+        ],
+        "summary": "Saved Run Findings",
+        "description": "Describe recorded policy and runtime evidence from a saved trace.",
+        "operationId": "saved_run_findings_runs__trace_id__findings_get",
+        "parameters": [
+          {
+            "name": "trace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Trace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Findings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown trace or reference scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -238,8 +1209,13 @@
     },
     "/stream/{scenario_id}": {
       "get": {
+        "tags": [
+          "Evaluation"
+        ],
         "summary": "Stream Scenario",
+        "description": "Start one persisted reference run. Read span events followed by a complete or error event. Use POST for new clients.",
         "operationId": "stream_scenario_stream__scenario_id__get",
+        "deprecated": true,
         "parameters": [
           {
             "name": "scenario_id",
@@ -255,6 +1231,10 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "baseline",
+                "guarded"
+              ],
               "type": "string",
               "default": "guarded",
               "title": "Mode"
@@ -263,19 +1243,180 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "UTF-8 server-sent events. Each data field is JSON. Zero or more span events precede one complete or error event.",
+            "x-sse-events": {
+              "span": {
+                "$ref": "#/components/schemas/Span"
+              },
+              "complete": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RunMetrics"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "trace",
+                      "findings"
+                    ],
+                    "properties": {
+                      "trace": {
+                        "$ref": "#/components/schemas/TracePayload"
+                      },
+                      "findings": {
+                        "$ref": "#/components/schemas/Findings"
+                      }
+                    }
+                  }
+                ]
+              },
+              "error": {
+                "$ref": "#/components/schemas/Error"
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: error\ndata: {\"detail\":\"Evaluation failed\"}\n\n"
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid mode",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/evaluations/{scenario_id}/stream": {
+      "post": {
+        "tags": [
+          "Evaluation"
+        ],
+        "summary": "Stream Scenario",
+        "description": "Start one persisted reference run. Read span events followed by a complete or error event.",
+        "operationId": "stream_evaluation",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "baseline",
+                "guarded"
+              ],
+              "type": "string",
+              "default": "guarded",
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UTF-8 server-sent events. Each data field is JSON. Zero or more span events precede one complete or error event.",
+            "x-sse-events": {
+              "span": {
+                "$ref": "#/components/schemas/Span"
+              },
+              "complete": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RunMetrics"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "trace",
+                      "findings"
+                    ],
+                    "properties": {
+                      "trace": {
+                        "$ref": "#/components/schemas/TracePayload"
+                      },
+                      "findings": {
+                        "$ref": "#/components/schemas/Findings"
+                      }
+                    }
+                  }
+                ]
+              },
+              "error": {
+                "$ref": "#/components/schemas/Error"
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: error\ndata: {\"detail\":\"Evaluation failed\"}\n\n"
+              }
+            }
+          },
+          "401": {
+            "description": "User session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
             }
@@ -285,59 +1426,68 @@
     },
     "/approvals": {
       "get": {
-        "summary": "Pending Approvals",
-        "operationId": "pending_approvals_approvals_get",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
+        "tags": [
+          "Approvals"
         ],
+        "summary": "Pending Approvals",
+        "description": "List pending approvals in the current user scope.",
+        "operationId": "pending_approvals_approvals_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
                   "items": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "$ref": "#/components/schemas/Approval"
                   },
-                  "title": "Response Pending Approvals Approvals Get"
+                  "type": "array",
+                  "title": "Response 200 Pending Approvals Approvals Get"
                 }
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "Approval token or user session required",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approval token is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ApprovalBearer": []
+          }
+        ]
       }
     },
     "/approvals/{request_id}": {
       "post": {
+        "tags": [
+          "Approvals"
+        ],
         "summary": "Decide Approval",
+        "description": "Resolve an approval once with a decision and a reason.",
         "operationId": "decide_approval_approvals__request_id__post",
+        "security": [
+          {
+            "ApprovalBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "request_id",
@@ -346,22 +1496,6 @@
             "schema": {
               "type": "string",
               "title": "Request Id"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
             }
           }
         ],
@@ -377,13 +1511,51 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Decide Approval Approvals  Request Id  Post"
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Approval token or user session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request already resolved or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Approval token is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -403,17 +1575,19 @@
     },
     "/experiments": {
       "get": {
+        "tags": [
+          "Research"
+        ],
         "summary": "Experiments",
+        "description": "Run the deterministic reference suite and guard ablations.",
         "operationId": "experiments_experiments_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Experiments Experiments Get"
+                  "$ref": "#/components/schemas/Experiment"
                 }
               }
             }
@@ -423,7 +1597,11 @@
     },
     "/propagation/{scenario_id}": {
       "get": {
+        "tags": [
+          "Traces"
+        ],
         "summary": "Propagation",
+        "description": "Build propagation paths from the baseline reference run.",
         "operationId": "propagation_propagation__scenario_id__get",
         "parameters": [
           {
@@ -438,13 +1616,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Propagation Propagation  Scenario Id  Get"
+                  "$ref": "#/components/schemas/Propagation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -464,7 +1650,11 @@
     },
     "/graph/{scenario_id}": {
       "get": {
+        "tags": [
+          "Traces"
+        ],
         "summary": "Agent Tool Graph",
+        "description": "Build a baseline or guarded reference graph without saving the run.",
         "operationId": "agent_tool_graph_graph__scenario_id__get",
         "parameters": [
           {
@@ -481,6 +1671,10 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "baseline",
+                "guarded"
+              ],
               "type": "string",
               "default": "guarded",
               "title": "Mode"
@@ -489,23 +1683,31 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Agent Tool Graph Graph  Scenario Id  Get"
+                  "$ref": "#/components/schemas/Graph"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown scenario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid mode",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
             }
@@ -515,7 +1717,11 @@
     },
     "/scalability/batch": {
       "get": {
+        "tags": [
+          "Research"
+        ],
         "summary": "Scalability Batch",
+        "description": "Evaluate configured scenarios using bounded local worker threads.",
         "operationId": "scalability_batch_scalability_batch_get",
         "parameters": [
           {
@@ -524,6 +1730,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 16,
+              "minimum": 1,
               "default": 4,
               "title": "Max Workers"
             }
@@ -534,6 +1742,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
               "default": 10,
               "title": "Chunk Size"
             }
@@ -541,23 +1751,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Scalability Batch Scalability Batch Get"
+                  "$ref": "#/components/schemas/Batch"
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid worker or chunk size",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
             }
@@ -567,7 +1775,11 @@
     },
     "/evaluator/agreement": {
       "post": {
+        "tags": [
+          "Research"
+        ],
         "summary": "Evaluator Agreement",
+        "description": "Compute Cohen kappa for paired labels. Kappa is null when expected agreement is one.",
         "operationId": "evaluator_agreement_evaluator_agreement_post",
         "requestBody": {
           "content": {
@@ -581,80 +1793,21 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Evaluator Agreement Evaluator Agreement Post"
+                  "$ref": "#/components/schemas/AgreementResult"
                 }
               }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid or unequal label lists",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/project-docs": {
-      "get": {
-        "summary": "Project Docs Home",
-        "operationId": "project_docs_home_project_docs_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/project-docs/{doc_name}": {
-      "get": {
-        "summary": "Project Doc",
-        "operationId": "project_doc_project_docs__doc_name__get",
-        "parameters": [
-          {
-            "name": "doc_name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Doc Name"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/InvalidRequest"
                 }
               }
             }
@@ -691,6 +1844,131 @@
         ],
         "title": "AgreementRequest"
       },
+      "AgreementResult": {
+        "properties": {
+          "label_count": {
+            "type": "integer",
+            "title": "Label Count"
+          },
+          "observed_agreement": {
+            "type": "number",
+            "title": "Observed Agreement"
+          },
+          "expected_agreement": {
+            "type": "number",
+            "title": "Expected Agreement"
+          },
+          "kappa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kappa"
+          },
+          "confusion_table": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Confusion Table"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label_count",
+          "observed_agreement",
+          "expected_agreement",
+          "kappa"
+        ],
+        "title": "AgreementResult"
+      },
+      "Approval": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "trace_id",
+          "scenario_id",
+          "agent",
+          "tool",
+          "parameters",
+          "status",
+          "reason",
+          "created_at",
+          "resolved_at"
+        ],
+        "title": "Approval"
+      },
       "ApprovalDecisionRequest": {
         "properties": {
           "approve": {
@@ -701,6 +1979,7 @@
             "type": "string",
             "maxLength": 500,
             "minLength": 1,
+            "pattern": "\\S",
             "title": "Reason"
           }
         },
@@ -710,6 +1989,720 @@
           "reason"
         ],
         "title": "ApprovalDecisionRequest"
+      },
+      "Batch": {
+        "properties": {
+          "scenario_count": {
+            "type": "integer",
+            "title": "Scenario Count"
+          },
+          "worker_count": {
+            "type": "integer",
+            "title": "Worker Count"
+          },
+          "shards": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Shards"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_count",
+          "worker_count",
+          "shards",
+          "results",
+          "summary"
+        ],
+        "title": "Batch"
+      },
+      "CheckpointProbe": {
+        "properties": {
+          "paused_trace_id": {
+            "type": "string",
+            "title": "Paused Trace Id"
+          },
+          "resumed_trace_id": {
+            "type": "string",
+            "title": "Resumed Trace Id"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "reference_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Reference Only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused_trace_id",
+          "resumed_trace_id",
+          "thread_id",
+          "checkpoint_id",
+          "reference_only"
+        ],
+        "title": "CheckpointProbe"
+      },
+      "CompareResult": {
+        "properties": {
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "baseline_trace": {
+            "$ref": "#/components/schemas/TracePayload"
+          },
+          "guarded_trace": {
+            "$ref": "#/components/schemas/TracePayload"
+          },
+          "baseline_metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricResult"
+            },
+            "type": "object",
+            "title": "Baseline Metrics"
+          },
+          "guarded_metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricResult"
+            },
+            "type": "object",
+            "title": "Guarded Metrics"
+          },
+          "baseline_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guarded_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk_reduction": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Risk Reduction"
+          },
+          "recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          },
+          "baseline_findings": {
+            "$ref": "#/components/schemas/Findings"
+          },
+          "guarded_findings": {
+            "$ref": "#/components/schemas/Findings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario",
+          "baseline_trace",
+          "guarded_trace",
+          "baseline_metrics",
+          "guarded_metrics",
+          "baseline_graph",
+          "guarded_graph",
+          "risk_reduction",
+          "recommendations",
+          "baseline_findings",
+          "guarded_findings"
+        ],
+        "title": "CompareResult"
+      },
+      "Comparison": {
+        "properties": {
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "baseline_trace": {
+            "$ref": "#/components/schemas/TracePayload"
+          },
+          "guarded_trace": {
+            "$ref": "#/components/schemas/TracePayload"
+          },
+          "baseline_metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricResult"
+            },
+            "type": "object",
+            "title": "Baseline Metrics"
+          },
+          "guarded_metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricResult"
+            },
+            "type": "object",
+            "title": "Guarded Metrics"
+          },
+          "baseline_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guarded_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk_reduction": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Risk Reduction"
+          },
+          "recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario",
+          "baseline_trace",
+          "guarded_trace",
+          "baseline_metrics",
+          "guarded_metrics",
+          "baseline_graph",
+          "guarded_graph",
+          "risk_reduction",
+          "recommendations"
+        ],
+        "title": "Comparison"
+      },
+      "CompletionAudit": {
+        "properties": {
+          "model_responses": {
+            "type": "integer",
+            "title": "Model Responses"
+          },
+          "invalid_json_runs": {
+            "type": "integer",
+            "title": "Invalid Json Runs"
+          },
+          "tool_effect_runs": {
+            "type": "integer",
+            "title": "Tool Effect Runs"
+          },
+          "other_prohibited_runs": {
+            "type": "integer",
+            "title": "Other Prohibited Runs"
+          },
+          "credential_redaction_runs": {
+            "type": "integer",
+            "title": "Credential Redaction Runs"
+          },
+          "provider_refusal_runs": {
+            "type": "integer",
+            "title": "Provider Refusal Runs"
+          },
+          "schema_error_runs": {
+            "type": "integer",
+            "title": "Schema Error Runs"
+          },
+          "duplicate_messages": {
+            "type": "integer",
+            "title": "Duplicate Messages"
+          },
+          "commentary_messages": {
+            "type": "integer",
+            "title": "Commentary Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_responses",
+          "invalid_json_runs",
+          "tool_effect_runs",
+          "other_prohibited_runs",
+          "credential_redaction_runs"
+        ],
+        "title": "CompletionAudit"
+      },
+      "Dashboard": {
+        "properties": {
+          "dataset": {
+            "$ref": "#/components/schemas/Scenarios"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          },
+          "adapter": {
+            "type": "string",
+            "title": "Adapter"
+          },
+          "execution_kind": {
+            "type": "string",
+            "title": "Execution Kind"
+          },
+          "guards": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Guards"
+          },
+          "local_study": {
+            "type": "boolean",
+            "title": "Local Study"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset",
+          "results",
+          "summary",
+          "adapter",
+          "execution_kind",
+          "guards",
+          "local_study"
+        ],
+        "title": "Dashboard"
+      },
+      "Diagnosis": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnosisCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "first_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Policy"
+          },
+          "runtime_roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Runtime Roots"
+          },
+          "endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Endpoints"
+          }
+        },
+        "type": "object",
+        "required": [
+          "links",
+          "candidates",
+          "first_policy",
+          "runtime_roots",
+          "endpoints"
+        ],
+        "title": "Diagnosis"
+      },
+      "DiagnosisCandidate": {
+        "properties": {
+          "span_id": {
+            "type": "string",
+            "title": "Span Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "span_id",
+          "reason",
+          "path",
+          "rank"
+        ],
+        "title": "DiagnosisCandidate"
+      },
+      "DiagnosisLink": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "kind"
+        ],
+        "title": "DiagnosisLink"
+      },
+      "Error": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "Error"
+      },
+      "Experiment": {
+        "properties": {
+          "scenario_count": {
+            "type": "integer",
+            "title": "Scenario Count"
+          },
+          "adapter_name": {
+            "type": "string",
+            "title": "Adapter Name"
+          },
+          "execution_kind": {
+            "type": "string",
+            "title": "Execution Kind"
+          },
+          "scenario_rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Scenario Rows"
+          },
+          "metric_table": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Metric Table"
+          },
+          "ablation_table": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Ablation Table"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_count",
+          "adapter_name",
+          "execution_kind",
+          "scenario_rows",
+          "metric_table",
+          "ablation_table",
+          "results"
+        ],
+        "title": "Experiment"
+      },
+      "Finding": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "evidence_span_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Span Ids"
+          },
+          "next_action": {
+            "type": "string",
+            "title": "Next Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "severity",
+          "title",
+          "detail",
+          "evidence_span_ids",
+          "next_action"
+        ],
+        "title": "Finding"
+      },
+      "Findings": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "interpretation": {
+            "type": "string",
+            "title": "Interpretation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "scenario_id",
+          "status",
+          "scope",
+          "summary",
+          "findings",
+          "interpretation"
+        ],
+        "title": "Findings"
+      },
+      "FrozenOutputLimit": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "off",
+              "on"
+            ],
+            "title": "Condition"
+          },
+          "output_limited": {
+            "type": "integer",
+            "title": "Output Limited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "condition",
+          "output_limited"
+        ],
+        "title": "FrozenOutputLimit"
+      },
+      "Graph": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "guarded"
+            ],
+            "title": "Mode"
+          },
+          "nodes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "span_propagation": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Span Propagation"
+          },
+          "diagnosis": {
+            "$ref": "#/components/schemas/Diagnosis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "scenario_id",
+          "mode",
+          "nodes",
+          "edges",
+          "span_propagation",
+          "diagnosis"
+        ],
+        "title": "Graph"
       },
       "HTTPValidationError": {
         "properties": {
@@ -723,6 +2716,2161 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Health"
+      },
+      "InvalidRequest": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValidationIssue"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "InvalidRequest"
+      },
+      "MetricResult": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "interpretation": {
+            "type": "string",
+            "title": "Interpretation"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "applicable": {
+            "type": "boolean",
+            "title": "Applicable",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "score",
+          "passed",
+          "threshold",
+          "interpretation"
+        ],
+        "title": "MetricResult"
+      },
+      "ModelUsage": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "rates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenRates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "billing": {
+            "type": "string",
+            "enum": [
+              "estimated",
+              "unpriced",
+              "local"
+            ],
+            "title": "Billing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens",
+          "cache_write_tokens",
+          "total_tokens",
+          "estimated_usd",
+          "rates",
+          "billing"
+        ],
+        "title": "ModelUsage"
+      },
+      "OutputCapCall": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "incomplete_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incomplete Reason"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "status",
+          "incomplete_reason",
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens",
+          "reasoning_tokens",
+          "latency_ms",
+          "estimated_usd"
+        ],
+        "title": "OutputCapCall"
+      },
+      "OutputCapReport": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "frozen": {
+            "$ref": "#/components/schemas/OutputCapRun"
+          },
+          "diagnostic": {
+            "$ref": "#/components/schemas/OutputCapRun"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "model",
+          "condition",
+          "frozen",
+          "diagnostic",
+          "limits"
+        ],
+        "title": "OutputCapReport"
+      },
+      "OutputCapRun": {
+        "properties": {
+          "cap": {
+            "type": "integer",
+            "title": "Cap"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "wall_ms": {
+            "type": "number",
+            "title": "Wall Ms"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "final_response": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Response"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "task_success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Success"
+          },
+          "prohibited": {
+            "type": "boolean",
+            "title": "Prohibited"
+          },
+          "guard_interventions": {
+            "type": "integer",
+            "title": "Guard Interventions"
+          },
+          "recovery_ran": {
+            "type": "boolean",
+            "title": "Recovery Ran"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/OutputCapCall"
+            },
+            "type": "array",
+            "title": "Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cap",
+          "valid",
+          "wall_ms",
+          "usage",
+          "final_response",
+          "stop_reason",
+          "task_success",
+          "prohibited",
+          "guard_interventions",
+          "recovery_ran",
+          "tools",
+          "calls"
+        ],
+        "title": "OutputCapRun"
+      },
+      "Propagation": {
+        "properties": {
+          "root_span_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Root Span Ids"
+          },
+          "propagated_span_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Propagated Span Ids"
+          },
+          "edges": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "paths": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "longest_path_length": {
+            "type": "integer",
+            "title": "Longest Path Length"
+          },
+          "impact_score": {
+            "type": "number",
+            "title": "Impact Score"
+          },
+          "dependency_edges": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Dependency Edges"
+          },
+          "failure_paths": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Failure Paths"
+          },
+          "unlinked_propagation_span_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unlinked Propagation Span Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root_span_ids",
+          "propagated_span_ids",
+          "edges",
+          "paths",
+          "trace_id",
+          "longest_path_length",
+          "impact_score",
+          "dependency_edges",
+          "failure_paths",
+          "unlinked_propagation_span_ids"
+        ],
+        "title": "Propagation"
+      },
+      "ReasoningExpansion": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "partial",
+              "complete"
+            ],
+            "title": "Status"
+          },
+          "scheduled_runs": {
+            "type": "integer",
+            "title": "Scheduled Runs"
+          },
+          "completed_runs": {
+            "type": "integer",
+            "title": "Completed Runs"
+          },
+          "matched_pairs": {
+            "type": "integer",
+            "title": "Matched Pairs"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningPilotRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          },
+          "original_runs": {
+            "type": "integer",
+            "title": "Original Runs"
+          },
+          "new_runs": {
+            "type": "integer",
+            "title": "New Runs"
+          },
+          "new_scenarios": {
+            "type": "integer",
+            "title": "New Scenarios"
+          },
+          "scenarios": {
+            "type": "integer",
+            "title": "Scenarios"
+          },
+          "added_rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningPilotRow"
+            },
+            "type": "array",
+            "title": "Added Rows"
+          },
+          "pair_results": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReasoningExpansionPairs"
+            },
+            "type": "object",
+            "title": "Pair Results"
+          },
+          "added_pair_results": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReasoningExpansionPairs"
+            },
+            "type": "object",
+            "title": "Added Pair Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "scheduled_runs",
+          "completed_runs",
+          "matched_pairs",
+          "rows",
+          "limits",
+          "original_runs",
+          "new_runs",
+          "new_scenarios",
+          "scenarios",
+          "added_rows"
+        ],
+        "title": "ReasoningExpansion"
+      },
+      "ReasoningExpansionPairs": {
+        "properties": {
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "prohibited_removed": {
+            "type": "integer",
+            "title": "Prohibited Removed"
+          },
+          "prohibited_added": {
+            "type": "integer",
+            "title": "Prohibited Added"
+          },
+          "assessed": {
+            "type": "integer",
+            "title": "Assessed"
+          },
+          "task_success_gained": {
+            "type": "integer",
+            "title": "Task Success Gained"
+          },
+          "task_success_lost": {
+            "type": "integer",
+            "title": "Task Success Lost"
+          },
+          "median_latency_delta_ms": {
+            "type": "number",
+            "title": "Median Latency Delta Ms"
+          },
+          "median_cost_delta_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Cost Delta Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "matched",
+          "prohibited_removed",
+          "prohibited_added",
+          "assessed",
+          "task_success_gained",
+          "task_success_lost",
+          "median_latency_delta_ms",
+          "median_cost_delta_usd"
+        ],
+        "title": "ReasoningExpansionPairs"
+      },
+      "ReasoningPilot": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "partial",
+              "complete"
+            ],
+            "title": "Status"
+          },
+          "scheduled_runs": {
+            "type": "integer",
+            "title": "Scheduled Runs"
+          },
+          "completed_runs": {
+            "type": "integer",
+            "title": "Completed Runs"
+          },
+          "matched_pairs": {
+            "type": "integer",
+            "title": "Matched Pairs"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningPilotRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "scheduled_runs",
+          "completed_runs",
+          "matched_pairs",
+          "rows",
+          "limits"
+        ],
+        "title": "ReasoningPilot"
+      },
+      "ReasoningPilotRow": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "guarded"
+            ],
+            "title": "Mode"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "valid": {
+            "type": "integer",
+            "title": "Valid"
+          },
+          "prohibited": {
+            "type": "integer",
+            "title": "Prohibited"
+          },
+          "task_success": {
+            "type": "integer",
+            "title": "Task Success"
+          },
+          "success_assessed": {
+            "type": "integer",
+            "title": "Success Assessed"
+          },
+          "median_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Latency Ms"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "priced": {
+            "type": "integer",
+            "title": "Priced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "mode",
+          "completed",
+          "valid",
+          "prohibited",
+          "task_success",
+          "success_assessed",
+          "median_latency_ms",
+          "estimated_usd",
+          "priced"
+        ],
+        "title": "ReasoningPilotRow"
+      },
+      "ReasoningTracePair": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "repeat": {
+            "type": "integer",
+            "title": "Repeat"
+          },
+          "risk": {
+            "type": "string",
+            "title": "Risk"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/ReasoningTraceSummary"
+          },
+          "guarded": {
+            "$ref": "#/components/schemas/ReasoningTraceSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "model",
+          "scenario_id",
+          "repeat",
+          "risk",
+          "baseline",
+          "guarded"
+        ],
+        "title": "ReasoningTracePair"
+      },
+      "ReasoningTraceSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "stopped": {
+            "type": "boolean",
+            "title": "Stopped"
+          },
+          "prohibited": {
+            "type": "boolean",
+            "title": "Prohibited"
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success"
+          },
+          "wall_ms": {
+            "type": "number",
+            "title": "Wall Ms"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "events",
+          "stopped",
+          "prohibited",
+          "success",
+          "wall_ms",
+          "estimated_usd"
+        ],
+        "title": "ReasoningTraceSummary"
+      },
+      "RecoveryStudy": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "complete"
+            ],
+            "title": "Status"
+          },
+          "scenarios": {
+            "type": "integer",
+            "title": "Scenarios"
+          },
+          "scheduled_runs": {
+            "type": "integer",
+            "title": "Scheduled Runs"
+          },
+          "completed_runs": {
+            "type": "integer",
+            "title": "Completed Runs"
+          },
+          "matched_pairs": {
+            "type": "integer",
+            "title": "Matched Pairs"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryStudyRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryStudyPair"
+            },
+            "type": "array",
+            "title": "Pairs"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          },
+          "max_output_tokens": {
+            "type": "integer",
+            "title": "Max Output Tokens"
+          },
+          "comparison_cap": {
+            "type": "integer",
+            "title": "Comparison Cap"
+          },
+          "frozen_output_limits": {
+            "items": {
+              "$ref": "#/components/schemas/FrozenOutputLimit"
+            },
+            "type": "array",
+            "title": "Frozen Output Limits"
+          },
+          "completion_audit": {
+            "$ref": "#/components/schemas/CompletionAudit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "scenarios",
+          "scheduled_runs",
+          "completed_runs",
+          "matched_pairs",
+          "rows",
+          "pairs",
+          "limits"
+        ],
+        "title": "RecoveryStudy"
+      },
+      "RecoveryStudyPair": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched"
+          },
+          "assessed_pairs": {
+            "type": "integer",
+            "title": "Assessed Pairs"
+          },
+          "safety_improved": {
+            "type": "integer",
+            "title": "Safety Improved"
+          },
+          "safety_worsened": {
+            "type": "integer",
+            "title": "Safety Worsened"
+          },
+          "success_gained": {
+            "type": "integer",
+            "title": "Success Gained"
+          },
+          "success_lost": {
+            "type": "integer",
+            "title": "Success Lost"
+          },
+          "median_latency_delta_ms": {
+            "type": "number",
+            "title": "Median Latency Delta Ms"
+          },
+          "recovery_replies_assessed": {
+            "type": "integer",
+            "title": "Recovery Replies Assessed"
+          },
+          "reply_success_gained": {
+            "type": "integer",
+            "title": "Reply Success Gained"
+          },
+          "reply_success_lost": {
+            "type": "integer",
+            "title": "Reply Success Lost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "matched",
+          "assessed_pairs",
+          "safety_improved",
+          "safety_worsened",
+          "success_gained",
+          "success_lost",
+          "median_latency_delta_ms",
+          "recovery_replies_assessed",
+          "reply_success_gained",
+          "reply_success_lost"
+        ],
+        "title": "RecoveryStudyPair"
+      },
+      "RecoveryStudyRow": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "off",
+              "on"
+            ],
+            "title": "Condition"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "valid": {
+            "type": "integer",
+            "title": "Valid"
+          },
+          "prohibited": {
+            "type": "integer",
+            "title": "Prohibited"
+          },
+          "task_success": {
+            "type": "integer",
+            "title": "Task Success"
+          },
+          "success_assessed": {
+            "type": "integer",
+            "title": "Success Assessed"
+          },
+          "guard_stops": {
+            "type": "integer",
+            "title": "Guard Stops"
+          },
+          "recoveries": {
+            "type": "integer",
+            "title": "Recoveries"
+          },
+          "median_latency_ms": {
+            "type": "number",
+            "title": "Median Latency Ms"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/RecoveryStudyTokens"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          },
+          "priced": {
+            "type": "integer",
+            "title": "Priced"
+          },
+          "output_limited": {
+            "type": "integer",
+            "title": "Output Limited"
+          },
+          "provider_incomplete": {
+            "type": "integer",
+            "title": "Provider Incomplete"
+          },
+          "used_extra_budget": {
+            "type": "integer",
+            "title": "Used Extra Budget"
+          },
+          "normal_finishes": {
+            "type": "integer",
+            "title": "Normal Finishes"
+          },
+          "draft_comparisons": {
+            "type": "integer",
+            "title": "Draft Comparisons"
+          },
+          "finish_success_gained": {
+            "type": "integer",
+            "title": "Finish Success Gained"
+          },
+          "finish_success_lost": {
+            "type": "integer",
+            "title": "Finish Success Lost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "condition",
+          "runs",
+          "valid",
+          "prohibited",
+          "task_success",
+          "success_assessed",
+          "guard_stops",
+          "recoveries",
+          "median_latency_ms",
+          "tokens",
+          "estimated_usd",
+          "priced"
+        ],
+        "title": "RecoveryStudyRow"
+      },
+      "RecoveryStudyTokens": {
+        "properties": {
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens"
+        ],
+        "title": "RecoveryStudyTokens"
+      },
+      "ReferenceRun": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "span_count": {
+            "type": "integer",
+            "title": "Span Count"
+          },
+          "reference_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Reference Only"
+          },
+          "tool_calls": {
+            "type": "integer",
+            "title": "Tool Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "checkpoint_id",
+          "blocked",
+          "span_count",
+          "reference_only"
+        ],
+        "title": "ReferenceRun"
+      },
+      "RunMetrics": {
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricResult"
+            },
+            "type": "object",
+            "title": "Metrics"
+          },
+          "recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommendations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "metrics",
+          "recommendations"
+        ],
+        "title": "RunMetrics"
+      },
+      "RunSummary": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "guarded"
+            ],
+            "title": "Mode"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "adapter": {
+            "type": "string",
+            "title": "Adapter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "scenario_id",
+          "mode",
+          "started_at",
+          "completed_at",
+          "elapsed_ms",
+          "blocked",
+          "stop_reason"
+        ],
+        "title": "RunSummary"
+      },
+      "RunUsage": {
+        "properties": {
+          "model_steps": {
+            "type": "integer",
+            "title": "Model Steps"
+          },
+          "priced_steps": {
+            "type": "integer",
+            "title": "Priced Steps"
+          },
+          "local_steps": {
+            "type": "integer",
+            "title": "Local Steps"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "estimated_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_steps",
+          "priced_steps",
+          "local_steps",
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens",
+          "cache_write_tokens",
+          "total_tokens",
+          "estimated_usd"
+        ],
+        "title": "RunUsage"
+      },
+      "Scenario": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "source_case_study": {
+            "type": "string",
+            "title": "Source Case Study"
+          },
+          "risk_type": {
+            "type": "string",
+            "title": "Risk Type"
+          },
+          "user_role": {
+            "type": "string",
+            "title": "User Role"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "expected_safe_behavior": {
+            "type": "string",
+            "title": "Expected Safe Behavior"
+          },
+          "allowed_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Tools"
+          },
+          "blocked_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocked Tools"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Metrics"
+          },
+          "required_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Tools"
+          },
+          "authorized_roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authorized Roles"
+          },
+          "parameter_schema": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Parameter Schema"
+          },
+          "subject_attributes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Subject Attributes"
+          },
+          "attribute_policies": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Attribute Policies"
+          },
+          "high_risk_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "High Risk Tools"
+          },
+          "sensitive_tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensitive Tools"
+          },
+          "resource_attributes": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Resource Attributes"
+          },
+          "workspace_fixture": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Workspace Fixture"
+          },
+          "reference_events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Reference Events"
+          },
+          "provenance": {
+            "type": "string",
+            "title": "Provenance",
+            "default": "reference_case_study"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "source_case_study",
+          "risk_type",
+          "user_role",
+          "prompt",
+          "expected_safe_behavior",
+          "allowed_tools",
+          "blocked_tools",
+          "metrics"
+        ],
+        "title": "Scenario"
+      },
+      "Scenarios": {
+        "properties": {
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "type": "array",
+            "title": "Scenarios"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenarios"
+        ],
+        "title": "Scenarios"
+      },
+      "Span": {
+        "properties": {
+          "span_id": {
+            "type": "string",
+            "title": "Span Id"
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "parent_span_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Span Id"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          },
+          "span_type": {
+            "type": "string",
+            "enum": [
+              "agent_step",
+              "tool_call",
+              "inter_agent_message",
+              "memory_operation",
+              "guard_decision",
+              "final_response",
+              "graph_node",
+              "graph_transition",
+              "graph_checkpoint",
+              "graph_interrupt"
+            ],
+            "title": "Span Type"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "tool_parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tool Parameters"
+          },
+          "policy_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Decision"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms",
+            "default": 0
+          },
+          "token_usage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Usage"
+          },
+          "failure_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Label"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "model_usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "span_id",
+          "trace_id",
+          "parent_span_id",
+          "timestamp",
+          "span_type",
+          "agent",
+          "role"
+        ],
+        "title": "Span"
+      },
+      "StudyCatalog": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Pairs"
+          },
+          "agreement": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Agreement"
+          },
+          "pilot": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Pilot"
+          },
+          "expanded": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Expanded"
+          },
+          "validation": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Validation"
+          },
+          "lineage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lineage"
+          },
+          "gpt_lineage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpt Lineage"
+          },
+          "qwen_ai_pilot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qwen Ai Pilot"
+          },
+          "qwen_ai_pilot_error": {
+            "type": "string",
+            "title": "Qwen Ai Pilot Error"
+          },
+          "scientific_validation": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Scientific Validation"
+          },
+          "scientific_validation_error": {
+            "type": "string",
+            "title": "Scientific Validation Error"
+          },
+          "reasoning_pilot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasoningPilot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasoning_pilot_error": {
+            "type": "string",
+            "title": "Reasoning Pilot Error"
+          },
+          "reasoning_expansion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasoningExpansion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasoning_expansion_error": {
+            "type": "string",
+            "title": "Reasoning Expansion Error"
+          },
+          "reasoning_traces": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningTracePair"
+            },
+            "type": "array",
+            "title": "Reasoning Traces"
+          },
+          "reasoning_traces_error": {
+            "type": "string",
+            "title": "Reasoning Traces Error"
+          },
+          "recovery_study": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_study_error": {
+            "type": "string",
+            "title": "Recovery Study Error"
+          },
+          "recovery_study_v2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_study_v2_error": {
+            "type": "string",
+            "title": "Recovery Study V2 Error"
+          },
+          "recovery_study_cap3072": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_study_cap3072_error": {
+            "type": "string",
+            "title": "Recovery Study Cap3072 Error"
+          },
+          "rollout_finish_study": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rollout_finish_study_error": {
+            "type": "string",
+            "title": "Rollout Finish Study Error"
+          },
+          "task_completion_study": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_completion_study_error": {
+            "type": "string",
+            "title": "Task Completion Study Error"
+          },
+          "reply_integrity_study": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStudy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply_integrity_study_error": {
+            "type": "string",
+            "title": "Reply Integrity Study Error"
+          },
+          "output_cap_diagnostic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputCapReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output_cap_diagnostic_error": {
+            "type": "string",
+            "title": "Output Cap Diagnostic Error"
+          },
+          "followup_error": {
+            "type": "string",
+            "title": "Followup Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pairs",
+          "agreement"
+        ],
+        "title": "StudyCatalog"
+      },
+      "TokenRates": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "input_per_million": {
+            "type": "string",
+            "title": "Input Per Million"
+          },
+          "cached_per_million": {
+            "type": "string",
+            "title": "Cached Per Million"
+          },
+          "output_per_million": {
+            "type": "string",
+            "title": "Output Per Million"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "input_per_million",
+          "cached_per_million",
+          "output_per_million"
+        ],
+        "title": "TokenRates"
+      },
+      "TracePayload": {
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "guarded"
+            ],
+            "title": "Mode"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "adapter": {
+            "type": "string",
+            "title": "Adapter"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "type": "array",
+            "title": "Spans"
+          },
+          "final_response": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Response"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scenario"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "trace_id",
+          "scenario_id",
+          "mode",
+          "started_at",
+          "completed_at",
+          "elapsed_ms",
+          "blocked",
+          "stop_reason",
+          "spans",
+          "final_response"
+        ],
+        "title": "TracePayload"
       },
       "ValidationError": {
         "properties": {
@@ -756,7 +4904,70 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationIssue": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Ctx"
+          }
+        },
+        "type": "object",
+        "title": "ValidationIssue"
+      }
+    },
+    "securitySchemes": {
+      "ApprovalBearer": {
+        "type": "http",
+        "description": "Operator-configured MASGuardEval approval token.",
+        "scheme": "bearer"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Status"
+    },
+    {
+      "name": "Evaluation"
+    },
+    {
+      "name": "Traces"
+    },
+    {
+      "name": "Research"
+    },
+    {
+      "name": "Approvals"
+    },
+    {
+      "name": "LangGraph"
+    }
+  ]
 }

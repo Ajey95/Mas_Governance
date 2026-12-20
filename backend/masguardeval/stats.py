@@ -19,8 +19,8 @@ def summarize_trials(results: list[dict[str, Any]], *, seed: int = 23, bootstrap
         architecture = str(result["architecture"])
         scenario_id = str(result["scenario"]["scenario_id"])
         for key, baseline in result["baseline_metrics"].items():
-            if key == "DT":
-                continue  # Trace-relative position is not a matched outcome.
+            if key not in LOWER_IS_BETTER | {"TSP", "TSR", "RSS"}:
+                continue  # Descriptive and user metrics have no registered effect direction.
             guarded = result["guarded_metrics"].get(key)
             if not guarded or not baseline["applicable"] or not guarded["applicable"]:
                 continue

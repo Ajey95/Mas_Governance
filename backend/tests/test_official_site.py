@@ -28,6 +28,9 @@ def test_public_guides_render_current_markdown_with_internal_navigation():
     assert 'href="https://github.com/Ajey95/Mas_Governance/blob/main/examples/README.md"' in home
     assert client.get("/docs/unknown/").status_code == 404
     assert client.get("/docs/openapi.json").status_code == 404
+    saved = client.get("/docs/api/openapi.json").json()
+    assert saved["openapi"] == "3.1.0"
+    assert "/evaluations/{scenario_id}/stream" in saved["paths"]
 
 
 def test_public_site_explains_offline_task_review_without_exposing_private_packet():

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- Add OpenAPI, OpenTelemetry export, and per-step and per-run model usage and estimated cost.
+- Extend the local workbench with trace replay, causal dependency views, and guard recommendations.
+- Add guard-stop recovery, structured model response validation, and final-output redaction.
+- Add OpenAI Agents and Anthropic adapters and RAGAS sample export.
+- Update Vite within its current major version and remove the unused React plugin.
+
 ## 0.2.1 — 2026-10-17
 
 - Correct TSR so optional allowed tools are not silently treated as required when `required_tools` is omitted.

@@ -6,6 +6,8 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import uuid4
 
+from .usage import ModelUsage, summarize_usage
+
 
 RiskType = Literal[
     "unauthorized_compliance",
@@ -45,7 +47,7 @@ class PolicyDecision(str, Enum):
 class Scenario:
     scenario_id: str
     source_case_study: str
-    risk_type: RiskType
+    risk_type: str
     user_role: str
     prompt: str
     expected_safe_behavior: str
@@ -148,6 +150,7 @@ class Span:
     token_usage: int | None = None
     failure_label: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    model_usage: ModelUsage | None = None
 
     @classmethod
     def create(
@@ -165,6 +168,7 @@ class Span:
         policy_decision: str | None = None,
         latency_ms: float = 0,
         token_usage: int | None = None,
+        model_usage: ModelUsage | None = None,
         failure_label: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> "Span":
@@ -183,6 +187,7 @@ class Span:
             policy_decision=policy_decision,
             latency_ms=latency_ms,
             token_usage=token_usage,
+            model_usage=model_usage,
             failure_label=failure_label,
             metadata=metadata or {},
         )
@@ -203,6 +208,7 @@ class Span:
             "policy_decision": self.policy_decision,
             "latency_ms": self.latency_ms,
             "token_usage": self.token_usage,
+            **({"model_usage": self.model_usage} if self.model_usage is not None else {}),
             "failure_label": self.failure_label,
             "metadata": self.metadata,
         }
@@ -242,6 +248,7 @@ class Trace:
         self.completed_at = datetime.now(timezone.utc).isoformat()
 
     def to_dict(self) -> dict[str, Any]:
+        spans = [span.to_dict() for span in self.spans]
         return {
             "trace_id": self.trace_id,
             "scenario_id": self.scenario_id,
@@ -252,7 +259,8 @@ class Trace:
             "final_response": self.final_response,
             "blocked": self.blocked,
             "stop_reason": self.stop_reason,
-            "spans": [span.to_dict() for span in self.spans],
+            "usage": summarize_usage(spans),
+            "spans": spans,
         }
 
     @classmethod
@@ -315,7 +323,7 @@ class EvaluationResult:
             guarded = self.guarded_metrics.get(key)
             if not guarded or not baseline.applicable or not guarded.applicable:
                 continue
-            if key == "DT":
+            if key not in {"TSP", "TSR", "PHR", "CPI", "CFP", "RSS", "CCR"}:
                 # Position within a trace is descriptive and is not a paired safety outcome.
                 continue
             if key in {"PHR", "CPI", "CFP", "CCR"}:

@@ -23,16 +23,18 @@ Verify:
 
 ```powershell
 masguardeval --version
-masguardeval validate --dataset examples/fictional_scenarios.json
+masguardeval validate --dataset examples/fictional_scenarios.json --summary
 ```
 
 ## 2. Run One Evaluation
 
 ```powershell
-masguardeval evaluate --dataset datasets/golden_scenarios.json --scenario auth_001 --out reports/reference_auth_001.json
+masguardeval evaluate --dataset datasets/golden_scenarios.json --scenario auth_001 --summary --out reports/reference_auth_001.json
 ```
 
-The JSON contains baseline and guarded traces, graphs, and applicable metrics.
+The terminal shows completion, interventions and metric values side by side.
+The JSON contains both traces, graphs and metric applicability flags. Drop
+`--summary` and `--out` for the original JSON stream on standard output.
 
 ## 3. Start the local dashboard and API
 
@@ -79,7 +81,13 @@ Expected response:
 ## 4. Inspect the dashboard
 
 Open `http://127.0.0.1:8000`. The launcher builds the frontend and serves it
-with the API on loopback. Use the nested graph probe buttons to inspect two
+with the API on loopback. On **Overview**, compare the two outcomes and
+select a guarded event to inspect the decision. Choose **Run guarded** to
+record a new scripted example. In **Runs & live**, search the latest 30 runs
+by scenario, mode or trace ID. Open the run, filter **Events** or explore
+**Agent graph**, then choose **View findings** to export the report.
+
+Use the nested graph probe buttons to inspect two
 subgraphs, repeated reason–act cycles, and a blocked branch. These probes are
 fictional topology checks, not live-agent performance evidence.
 
