@@ -8,6 +8,7 @@ name: Python SDK and CLI
       - 'docs/openapi.json'
       - 'scripts/export_openapi.py'
       - 'scripts/benchmark_telemetry.py'
+      - 'scripts/benchmark_local_storage.py'
       - 'deploy/observability/**'
       - '.github/workflows/sdk-package.yml'
   pull_request:
@@ -17,6 +18,7 @@ name: Python SDK and CLI
       - 'docs/openapi.json'
       - 'scripts/export_openapi.py'
       - 'scripts/benchmark_telemetry.py'
+      - 'scripts/benchmark_local_storage.py'
       - 'deploy/observability/**'
       - '.github/workflows/sdk-package.yml'
 
@@ -67,6 +69,22 @@ jobs:
       - run: python examples/autogen_agent.py
       - run: python examples/crewai_agent.py
       - run: python -m pytest backend/tests -q
+
+  local-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./backend
+      - run: python scripts/benchmark_local_storage.py --out local-storage-benchmark.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: local-storage-benchmark
+          path: local-storage-benchmark.json
+          if-no-files-found: error
 
   observability:
     runs-on: ubuntu-latest
