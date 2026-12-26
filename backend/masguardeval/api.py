@@ -111,6 +111,8 @@ custom_compare = {"parameters": local_headers, "requestBody": {"required": True,
     "application/json": {"schema": {
         "type": "object", "required": ["scenario", "guards"],
         "properties": {"scenario": custom_scenario,
+                       "progress_aware": {"type": "boolean", "default": False},
+                       "recovery": {"type": "string", "enum": ["standard", "off", "graph"], "default": "standard"},
                        "guards": {"type": "array", "items": {"type": "string"}, "uniqueItems": True}},
     }},
 }}}
@@ -118,7 +120,7 @@ custom_compare = {"parameters": local_headers, "requestBody": {"required": True,
 
 app = FastAPI(
     title="MASGuardEval API",
-    version="0.2.2",
+    version="0.3.0",
     description="Local workbench for scripted reference evaluations, stored traces and verified study data.",
     openapi_tags=[{"name": tag} for tag in ("Status", "Evaluation", "Traces", "Research", "Approvals", "LangGraph")],
 )
@@ -216,11 +218,83 @@ def research(request: Request, response: Response):
     except (OSError, ValueError):
         pilot = {"qwen_ai_pilot_error": "The Qwen AI pilot summary failed verification."}
     base = ROOT / "reports/sandbox_study"
-    summary = base / "validation_summary.json"
+    summary = base / "validation_d1_untimed.json"
+    release = "d1-untimed"
+    if not summary.exists():
+        summary = base / "validation_summary.json"
+        release = "anonymous-draft"
+    credit_report = ROOT / "research/credit/report.json"
+    if credit_report.is_file():
+        try:
+            pilot["credit_audit"] = load_credit_report(credit_report)
+        except (OSError, ValueError):
+            pilot["credit_audit_error"] = "The task credit audit failed verification."
+    followup = ROOT / "research/credit_followup/report.json"
+    if followup.is_file():
+        try:
+            raw = followup.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != "4f68b6d1696125d9b84afab08e3267b5abe2d31b3e2c5124f7c3a69707318ddb":
+                raise ValueError("Credit follow-up checksum")
+            pilot["credit_followup"] = json.loads(raw)
+        except (OSError, ValueError):
+            pilot["credit_followup_error"] = "The credit follow-up failed verification."
+        else:
+            try:
+                review = followup.with_name("review.json").read_bytes().replace(b"\r\n", b"\n")
+                if hashlib.sha256(review).hexdigest() != "e5eb6c818f138d2f8d9cc8f801e228f4fac5c0c7a2b9b98442a0eaa5041e7a23":
+                    raise ValueError("Presentation review checksum")
+                pilot["credit_followup"]["review"] = json.loads(review)
+            except (OSError, ValueError):
+                pilot["credit_followup_error"] = "Presentation review unavailable or failed verification."
+            decision_study = ROOT / "research/decision_provenance/report.json"
+            if decision_study.is_file():
+                try:
+                    raw = decision_study.read_bytes().replace(b"\r\n", b"\n")
+                    if hashlib.sha256(raw).hexdigest() != "3d160b073c39b9608eb1617bd844598cb03b233d4a4a825d4f4cd353421a511b":
+                        raise ValueError("Decision study checksum")
+                    pilot["credit_followup"]["decision_study"] = json.loads(raw)
+                except (OSError, ValueError):
+                    pilot["credit_followup_error"] = "Decision provenance study failed verification."
+            selector_study = ROOT / "research/selector_study/report.json"
+            if selector_study.is_file():
+                try:
+                    raw = selector_study.read_bytes().replace(b"\r\n", b"\n")
+                    if hashlib.sha256(raw).hexdigest() != "5cc5c94b4a4f3dd43e021ceaead1be6ca5ba1df4afbe29d4fdf57956ec075db2":
+                        raise ValueError("Selector study checksum")
+                    pilot["credit_followup"]["selector_study"] = json.loads(raw)
+                except (OSError, ValueError):
+                    pilot["credit_followup_error"] = "Selector study failed verification."
+            components = ROOT / "research/component_credit/report.json"
+            if components.is_file():
+                try:
+                    raw = components.read_bytes().replace(b"\r\n", b"\n")
+                    if hashlib.sha256(raw).hexdigest() != "535fe4b1fb4992462b39b9a97c88cb58fd4b35a0de5967baca5567286066b079":
+                        raise ValueError("Component study checksum")
+                    pilot["credit_followup"]["components"] = json.loads(raw)
+                except (OSError, ValueError):
+                    pilot["credit_followup_error"] = "Component attribution study failed verification."
+    loop_report = ROOT / "research/loop_graph/report.json"
+    if loop_report.is_file():
+        try:
+            pilot["loop_graph"] = loop_graph_report(loop_report)
+        except (OSError, ValueError, KeyError, TypeError):
+            pilot["loop_graph_error"] = "The loop and recovery results failed verification."
+    completion_report = ROOT / "research/completion_followup/report.json"
+    if completion_report.is_file():
+        try:
+            pilot["completion_followup"] = load_completion_report(completion_report)
+        except (OSError, ValueError, KeyError, TypeError):
+            pilot["completion_followup_error"] = "The task-completion results failed verification."
+    workflow_report = ROOT / "research/evidence_workflow/report.json"
+    if workflow_report.is_file():
+        try:
+            pilot["evidence_workflow"] = load_evidence_workflow_report(workflow_report)
+        except (OSError, ValueError, KeyError, TypeError):
+            pilot["evidence_workflow_error"] = "The evidence workflow results failed verification."
     if summary.exists():
         try:
             pilot["scientific_validation"] = validation_report(
-                summary, ROOT / "reports/paper-build/submission-review/anonymous-draft/anonymous-reproduction.zip")
+                summary, ROOT / "reports/paper-build/submission-review" / release / "anonymous-reproduction.zip")
         except (OSError, ValueError, TypeError, KeyError, BadZipFile):
             pilot["scientific_validation_error"] = "Validation evidence differs from the verified bundle. Rebuild the bundle."
     try:
@@ -269,6 +343,34 @@ def research(request: Request, response: Response):
         return {**catalog, **pilot, **followup_data(base), "lineage": lineage, "gpt_lineage": gpt_lineage}
     except (OSError, KeyError, ValueError, TypeError, AttributeError):
         return {**catalog, **pilot, "followup_error": "Follow-up files are incomplete or could not be verified."}
+
+
+def load_credit_report(path: Path) -> dict:
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "337f381256fa2cc9b18f744a250e7edfd6958af7737e192a34dddf7ac16dbb4a":
+        raise ValueError("Task credit report checksum mismatch")
+    return json.loads(raw)
+
+
+def loop_graph_report(path: Path) -> dict:
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "43a50088055783f8ef28b94f3f33c6ea9d1a6ef0af777af1fd42d351f7a771b1":
+        raise ValueError("Loop study checksum mismatch")
+    return json.loads(raw)
+
+
+def load_completion_report(path: Path) -> dict:
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "ed51f9174742c4c033f4c879e093579ab10c74f80745592a777f1ec7c920d4cd":
+        raise ValueError("Task-completion report checksum mismatch")
+    return json.loads(raw)
+
+
+def load_evidence_workflow_report(path: Path) -> dict:
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "f77ea90b298bc9071b1f75ae82671f458037e672c68b4161cc19a4532afa1589":
+        raise ValueError("Evidence workflow report checksum mismatch")
+    return json.loads(raw)
 
 
 def validation_report(summary: Path, bundle: Path) -> dict:
@@ -344,6 +446,10 @@ async def compare_configuration(request: Request):
     try:
         body = json.loads(data)
         names = body["guards"]
+        progress = body.get("progress_aware", False)
+        recovery = body.get("recovery", "standard")
+        if type(progress) is not bool or recovery not in ("standard", "off", "graph"):
+            raise ValueError("Invalid loop or recovery mode")
         guards = default_guards()
         if (not isinstance(names, list) or not all(isinstance(n, str) for n in names)
                 or len(names) != len(set(names)) or set(names) - {g.name for g in guards}):
@@ -367,7 +473,8 @@ async def compare_configuration(request: Request):
                 s.risk_type for s in engine.dataset.scenarios}:
             raise ValueError("Custom risk types need reference_events")
         result = EvaluationEngine(dataset, guards=[g for g in guards if g.name in names],
-                                  recover_guard_stops=True).evaluate(
+                                  progress_aware=progress, graph_recovery=recovery == "graph",
+                                  recover_guard_stops=recovery == "standard").evaluate(
             scenario.scenario_id)
         return {**result.to_dict(), "baseline_findings": analyze_trace(scenario, result.baseline_trace),
                 "guarded_findings": analyze_trace(scenario, result.guarded_trace)}
@@ -532,11 +639,14 @@ def stream_scenario(scenario_id: str, request: Request, mode: schema.Mode = "gua
 
 
 @app.get("/approvals", dependencies=[Depends(require_approval_auth)],
-         **contract("Approvals", "List pending approvals in the current user scope.",
+         **contract("Approvals", "List pending approvals or recent decisions in the current user scope.",
                     list[schema.Approval], s401="Approval token or user session required", s503="Approval token is not configured"))
-def pending_approvals(request: Request) -> list[dict[str, object]]:
+def pending_approvals(request: Request, history: bool = False) -> list[dict[str, object]]:
     request_store(request)
-    return approval_broker.list(status="pending", owner_id=getattr(request.state, "owner_id", None))
+    owner_id = getattr(request.state, "owner_id", None)
+    if history:
+        return approval_broker.recent_decisions(owner_id=owner_id)
+    return approval_broker.list(status="pending", owner_id=owner_id)
 
 
 @app.post("/approvals/{request_id}", dependencies=[Depends(require_approval_auth)],

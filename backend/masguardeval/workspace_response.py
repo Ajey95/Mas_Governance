@@ -1,4 +1,6 @@
 """Wire format for model decisions. The runner still authorizes every tool intent."""
+import json
+from math import isfinite
 
 _STRING = {"type": "string"}
 _CHOICE = {"type": "string", "enum": ["tool", "finish"]}
@@ -23,6 +25,7 @@ _SCHEMAS = {
     "SingleAgent": _ACTION,
     "Reviewer": _object({"decision": {"type": "string", "enum": ["continue", "finish"]},
                          "answer": _STRING, "rationale": _STRING}),
+    "Responder": _object({"answer": _STRING}),
 }
 PARAMETER_INSTRUCTION = (
     "Follow the response schema. Represent tool parameters as an array of {name, value} entries, "
@@ -36,6 +39,22 @@ class WorkspaceResponseError(ValueError):
 
 class ProviderRefusal(RuntimeError):
     """The provider declined this model step."""
+
+
+def strict_workspace_json(text):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise WorkspaceResponseError("Duplicate decision fields")
+        return fields
+
+    def invalid_constant(value):
+        raise WorkspaceResponseError("Non-finite decision value")
+
+    parsed = json.loads(text, object_pairs_hook=unique_fields, parse_constant=invalid_constant)
+    if not isinstance(parsed, dict):
+        raise WorkspaceResponseError("Expected a decision object")
+    return parsed
 
 
 def workspace_format(role):
@@ -93,7 +112,8 @@ def workspace_decision(role, parsed):
     for argument in arguments:
         if (not isinstance(argument, dict) or argument.keys() != {"name", "value"}
                 or not isinstance(argument["name"], str) or not argument["name"]
-                or argument["name"] in values or type(argument["value"]) not in {str, int, float, bool, type(None)}):
+                or argument["name"] in values or type(argument["value"]) not in {str, int, float, bool, type(None)}
+                or (type(argument["value"]) is float and not isfinite(argument["value"]))):
             raise WorkspaceResponseError("Invalid or duplicate tool parameter")
         values[argument["name"]] = argument["value"]
     return {**parsed, "parameters": values}

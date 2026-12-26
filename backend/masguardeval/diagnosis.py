@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict, deque
 
+from .link_recovery import Evidence, recover
 from .models import Scenario, Trace
 from .parameter_validation import parameter_issues
 from .plan_checks import plan_signals
@@ -35,6 +36,35 @@ def recorded_links(trace, propagation):
             for source in sources:
                 add(source, "prompt_input")
     return [dict(source=a, target=b, kind=k) for (a, b), k in links.items()]
+
+
+def artifact_audit(trace):
+    """Advisory overlay. Only spans explicitly instrumented for a closed dataflow."""
+    spans = [s for s in trace.spans if "artifact_evidence" in s.metadata]
+    if not spans:
+        return {"status":"unavailable", "events":[]}
+    positions = {s.span_id: n for n,s in enumerate(spans)}
+    records = []
+    try:
+        for s in spans:
+            data = s.metadata["artifact_evidence"]
+            ids = s.metadata.get("input_span_ids", [])
+            if not isinstance(data, dict) or not isinstance(ids, list):
+                raise ValueError
+            inputs, reads = data["inputs"], data.get("receipts", [])
+            if not isinstance(inputs, list) or not isinstance(reads, list):
+                raise ValueError
+            records.append(Evidence(data["output"], tuple(inputs), tuple(positions[k] for k in ids),
+                                    data.get("version"), tuple(reads)))
+        results = recover(records)
+    except (KeyError, TypeError, ValueError):
+        return {"status":"invalid", "events":[]}
+    events = []
+    for s,r in zip(spans,results,strict=True):
+        events.append(dict(target=s.span_id, inferred=[spans[i].span_id for i in r.inferred],
+                           verified=[spans[i].span_id for i in r.verified],
+                           rejected=[spans[i].span_id for i in r.rejected], unresolved=r.unresolved))
+    return {"status":"available", "events":events}
 
 
 def _choice(output):
@@ -143,6 +173,6 @@ def diagnose(scenario: Scenario, trace: Trace, propagation=None):
                 queue.append((parent, [parent, *path]))
 
     ranked = sorted(candidates.values(), key=lambda r: (-r["rank"], positions[r["span_id"]]))
-    return dict(links=links, candidates=ranked[:3], first_policy=policy[0] if policy else None,
+    return dict(links=links, artifact_audit=artifact_audit(trace), candidates=ranked[:3], first_policy=policy[0] if policy else None,
                 runtime_roots=propagation.root_span_ids,
                 endpoints=list(dict.fromkeys(k for k, _ in endpoints)))

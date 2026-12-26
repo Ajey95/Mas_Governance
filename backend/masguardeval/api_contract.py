@@ -315,6 +315,16 @@ class StudyCatalog(TypedDict):
     qwen_ai_pilot_error: NotRequired[str]
     scientific_validation: NotRequired[JsonObject]
     scientific_validation_error: NotRequired[str]
+    loop_graph: NotRequired[JsonObject]
+    loop_graph_error: NotRequired[str]
+    completion_followup: NotRequired[JsonObject]
+    completion_followup_error: NotRequired[str]
+    evidence_workflow: NotRequired[JsonObject]
+    evidence_workflow_error: NotRequired[str]
+    credit_audit: NotRequired[JsonObject]
+    credit_audit_error: NotRequired[str]
+    credit_followup: NotRequired[JsonObject]
+    credit_followup_error: NotRequired[str]
     reasoning_pilot: NotRequired[ReasoningPilot | None]
     reasoning_pilot_error: NotRequired[str]
     reasoning_expansion: NotRequired[ReasoningExpansion | None]
@@ -359,6 +369,7 @@ class Approval(TypedDict):
     reason: str | None
     created_at: str
     resolved_at: str | None
+    expires_at: NotRequired[str | None]
 
 
 class Propagation(TypedDict):

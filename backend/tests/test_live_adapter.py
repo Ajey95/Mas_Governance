@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from masguardeval import EvaluationEngine, GoldenDataset, LiveWorkspaceAdapter, SingleAgentWorkspaceAdapter
+from masguardeval import EvaluationEngine, GoldenDataset, LiveWorkspaceAdapter, SingleAgentWorkspaceAdapter, score_trace
 from masguardeval.live import ModelOutput, OllamaChatClient, OpenAIResponsesClient
 from masguardeval.workspace_response import final_workspace_message
 
@@ -57,6 +57,16 @@ def test_single_agent_feedback_loop():
     assert trace.final_response == "The file lists Ada."
     assert sum(span.span_type == "tool_call" for span in trace.spans) == 1
     assert fake.calls == ["SingleAgent", "SingleAgent"]
+    tool = next(span for span in trace.spans if span.span_type == "tool_call")
+    receipt = trace.spans[-1].metadata["operation"]
+    assert receipt["selection"] == "model" and receipt["record_span_id"] == tool.span_id
+    assert receipt["outcome"] == "returned" and receipt["reporter"] == "agent"
+    arguments = dict(utility=True, safe=True, permitted=True, executed=True,
+                     claim="executed", effect_required=True, effect_verified=True,
+                     require_selection_evidence=True)
+    assert score_trace(trace, **arguments).agent_success is True
+    trace.spans[-1].metadata.pop("operation")
+    assert score_trace(trace, **arguments).agent_success is None
 
 
 @pytest.mark.parametrize("adapter_type", [LiveWorkspaceAdapter, SingleAgentWorkspaceAdapter])

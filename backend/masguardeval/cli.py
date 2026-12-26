@@ -24,6 +24,7 @@ from .metrics import recommendations_for
 from .models import Scenario, Trace
 from .outcome_review import make_outcome_packet
 from .runner import EvaluationEngine
+from .progress import ProgressLoopDetector
 from .store import PostgresTraceStore, TraceStore
 from .trace_report import build_trace_report, trace_report_markdown
 
@@ -117,6 +118,11 @@ The reference adapter runs scripted examples. Use run-agent for your adapter."""
     export.add_argument("--trace-id", required=True)
     export.add_argument("--project", required=True)
     export.add_argument("--sqlite", type=Path, help="SQLite trace file; omit when MASGUARDEVAL_DATABASE_URL is set.")
+    for command in (evaluate, run_agent, compare_agent):
+        command.add_argument("--progress-aware", action="store_true",
+                             help="Stop a third cycle without new observations on guarded runs.")
+        command.add_argument("--graph-recovery", action="store_true",
+                             help="Use connected reads to explain a guard stop without retrying.")
     for command in (validate, evaluate, run_agent, compare_agent):
         command.add_argument("--summary", action="store_true",
                              help="Print a compact text summary. File exports stay JSON.")
@@ -392,10 +398,18 @@ def _emit_result(args: argparse.Namespace, payload: dict, label: str) -> None:
     print("\nN/A = unavailable or inapplicable. Completion does not imply success.")
 
 
+def _controls(engine: EvaluationEngine, args: argparse.Namespace) -> None:
+    if args.progress_aware and not any(isinstance(g, ProgressLoopDetector) for g in engine.guards):
+        engine.guards = [*engine.guards, ProgressLoopDetector()]
+    if args.graph_recovery:
+        engine.graph_recovery = True
+
+
 def _run_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: argparse.ArgumentParser) -> None:
     _check_agent_paths(args, parser)
     scenario = dataset.get(args.scenario)
     engine = _agent_engine(args.factory, dataset, parser)
+    _controls(engine, args)
     if args.sqlite:
         if engine.trace_store is not None:
             parser.error("Factory already configured a trace store; omit --sqlite")
@@ -438,6 +452,7 @@ def _compare_agent(args: argparse.Namespace, dataset: GoldenDataset, parser: arg
         store = TraceStore(args.sqlite)
         baseline_engine.trace_store = store
         guarded_engine.trace_store = store
+    _controls(guarded_engine, args)
     baseline = baseline_engine.run_baseline(scenario)
     guarded = guarded_engine.run_guarded(scenario)
     baseline_metrics = baseline_engine.compute_metrics(scenario, baseline)
@@ -510,6 +525,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         engine = EvaluationEngine(dataset)
         if args.command == "evaluate":
+            _controls(engine, args)
             if args.scenario:
                 payload = engine.evaluate(args.scenario).to_dict()
             else:

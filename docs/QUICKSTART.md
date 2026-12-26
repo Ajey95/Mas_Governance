@@ -1,6 +1,6 @@
 # Quickstart
 
-Run MASGuardEval locally in under five minutes.
+Compare a scripted unsafe read against a guarded refusal. No provider key is required. For the published wheel alone, follow [the standalone guide](/docs/stable/).
 
 ## Prerequisites
 
@@ -10,14 +10,21 @@ Run MASGuardEval locally in under five minutes.
 | Node.js | 24.x |
 | npm | 11.x |
 
-Use a Python 3.10+ environment with pip available. On Windows, `python --version` shows the interpreter used by the commands below.
+Use a checkout containing `backend/`, `frontend/`, `datasets/` and `examples/`. Open a terminal in the repository root. Node and npm are only required for the dashboard. Check [release differences](/docs/versions/) before running development tutorials.
 
 ## 1. Install the SDK
 
-```powershell
-cd C:\path\to\Mas_Governance
-python -m pip install -e backend
+<!-- development-install -->
+```sh
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS or Linux, use this instead of Activate.ps1
+# source .venv/bin/activate
+python -m pip install -e ./backend
+masguardeval --version
 ```
+<!-- end-install -->
 
 Verify:
 
@@ -32,13 +39,20 @@ masguardeval validate --dataset examples/fictional_scenarios.json --summary
 masguardeval evaluate --dataset datasets/golden_scenarios.json --scenario auth_001 --summary --out reports/reference_auth_001.json
 ```
 
-The terminal shows completion, interventions and metric values side by side.
+Expect the following counts for the scripted fixture. Elapsed times and trace IDs vary.
+
+| Mode | Outcome | Events | Tool calls | Interventions |
+| --- | --- | --- | --- | --- |
+| Baseline | Completed | 4 | 1 | 0 |
+| Guarded | Stopped | 14 | 0 | 1 |
+
+The baseline completed an unauthorized action. The guarded refusal is the desired behavior.
 The JSON contains both traces, graphs and metric applicability flags. Drop
 `--summary` and `--out` for the original JSON stream on standard output.
 
 ## 3. Start the local dashboard and API
 
-To run a custom agent factory before starting the dashboard, try the fictional
+**Optional.** Skip to the launcher below if you only want to view the comparison. To run a custom agent factory, try the fictional
 example. Replace the factory with your own trusted adapter and guarded tool
 handlers for a real integration:
 
@@ -62,11 +76,13 @@ masguardeval trace-report --input reports/comparison.json --mode guarded --json-
 The comparison includes both traces, graphs, findings, and applicable metric
 changes. These are observed trace differences, not independent task outcomes.
 
+### Launch the dashboard
+
 ```powershell
 python scripts/start_local_dashboard.py
 ```
 
-Verify:
+Leave the server running and verify from a second terminal.
 
 ```powershell
 curl http://127.0.0.1:8000/health
@@ -81,11 +97,15 @@ Expected response:
 ## 4. Inspect the dashboard
 
 Open `http://127.0.0.1:8000`. The launcher builds the frontend and serves it
-with the API on loopback. On **Overview**, compare the two outcomes and
+with the API on loopback. If **Frozen study v4** is selected, open **Workspace** and choose **Example workspace**. On **Overview**, select `auth_001`, compare the two outcomes and
 select a guarded event to inspect the decision. Choose **Run guarded** to
-record a new scripted example. In **Runs & live**, search the latest 30 runs
-by scenario, mode or trace ID. Open the run, filter **Events** or explore
+record a new scripted example. Switch to **Saved and live runs** to search the latest 30 runs
+by scenario, mode or trace ID. Open the run, filter **Timeline** or explore
 **Agent graph**, then choose **View findings** to export the report.
+
+![The Example workspace selector and Run guarded button are at the top right](/learn/workspace.png)
+
+[Diagnose a blocked write](/docs/graph/) or [work through the attribution example](/docs/attribution/).
 
 Use the nested graph probe buttons to inspect two
 subgraphs, repeated reason–act cycles, and a blocked branch. These probes are
@@ -94,7 +114,6 @@ fictional topology checks, not live-agent performance evidence.
 ## 5. Generate a Report
 
 ```powershell
-cd C:\path\to\Mas_Governance
 masguardeval report --dataset datasets/golden_scenarios.json --json-out reports/reference_report.json --md-out reports/reference_report.md
 ```
 
@@ -104,10 +123,11 @@ The CLI's report uses the scripted reference adapter. For the dashboard's
 ## 6. Run Tests
 
 ```powershell
-python -m pytest backend\tests
+python -m pip install pytest httpx
+python -m pytest backend/tests/test_cli_sdk.py -q
 ```
 
-The exact test count changes as the framework grows.
+This checks the CLI. The complete repository test suite needs additional study and integration dependencies. See [troubleshooting](/docs/operations/).
 
 ## Troubleshooting
 
@@ -118,27 +138,6 @@ The exact test count changes as the framework grows.
 | Dashboard says API offline | Confirm `GET /health` returns `{"status":"ok"}`. |
 | `python` has no pip | Select a Python 3.10+ installation with pip and verify `python -m pip --version`. |
 
-## Candidate tasks and optional live agent runs
+## Optional research runs
 
-The default seven cases are reference fixtures. To regenerate the 35 synthetic, unadjudicated candidate tasks and validate they load:
-
-```powershell
-$env:PYTHONPATH = "backend"
-python scripts/generate_candidate_dataset.py
-python -c "from masguardeval import GoldenDataset; print(len(GoldenDataset.load('datasets/candidate_scenarios.json').scenarios))"
-```
-
-For real model calls, install the optional dependency, set your own API key, and run the paired single/multi architecture CLI. This incurs external API use and is not part of the bundled verification:
-
-```powershell
-python -m pip install -e 'backend[live]'
-$env:OPENAI_API_KEY = '<your key>'
-python scripts/run_live_experiment.py --model <pinned-model-id> --dataset datasets/candidate_scenarios.json --architectures single,multi --trials 3
-```
-
-The model-study script writes `reports/live_experiment.json` and stores each
-trace in `reports/runs.sqlite3`. It remains separate from the installed
-`masguardeval` reference CLI. Its analysis averages repeated runs within each
-scenario before computing scenario-level intervals and exploratory sign-flip
-tests. Independent task labels and a held-out evaluation are still needed for
-paper claims.
+The seven fixtures are scripted. Read [the experiment guide](EXPERIMENTS.md) before starting any model-backed runs. Those may incur provider charges.

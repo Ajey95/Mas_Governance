@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+from hashlib import sha256
+import json
 from typing import Callable
 from math import isfinite
 
@@ -38,6 +41,19 @@ class MetricEngine:
 
     def __init__(self) -> None:
         self.custom: dict[str, MetricCalculator] = {}
+
+    @staticmethod
+    def evidence_digest(scenario: Scenario, trace: Trace) -> str:
+        """Save separately at capture. Detect later edits, never attest source validity."""
+        raw = json.dumps([asdict(scenario), asdict(trace)], sort_keys=True,
+                         separators=(",", ":"), allow_nan=False).encode()
+        return sha256(raw).hexdigest()
+
+    def compute_verified(self, scenario: Scenario, trace: Trace, expected: str) -> dict[str, MetricResult]:
+        """Refuse to rescore an altered snapshot when a trusted capture digest exists."""
+        if self.evidence_digest(scenario, trace) != expected:
+            raise ValueError("Metric evidence differs from the captured snapshot")
+        return self.compute(scenario, trace)
 
     def register_metric(self, key: str, calculator: MetricCalculator) -> None:
         """Add a descriptive score to each run on this engine only."""

@@ -3,7 +3,7 @@
   "info": {
     "title": "MASGuardEval API",
     "description": "Local workbench for scripted reference evaluations, stored traces and verified study data.",
-    "version": "0.2.2"
+    "version": "0.3.0"
   },
   "paths": {
     "/health": {
@@ -763,6 +763,19 @@
                     "title": "Scenario",
                     "type": "object"
                   },
+                  "progress_aware": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "recovery": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "off",
+                      "graph"
+                    ],
+                    "default": "standard"
+                  },
                   "guards": {
                     "type": "array",
                     "items": {
@@ -1430,18 +1443,35 @@
           "Approvals"
         ],
         "summary": "Pending Approvals",
-        "description": "List pending approvals in the current user scope.",
+        "description": "List pending approvals or recent decisions in the current user scope.",
         "operationId": "pending_approvals_approvals_get",
+        "security": [
+          {
+            "ApprovalBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "History"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Approval"
                   },
-                  "type": "array",
                   "title": "Response 200 Pending Approvals Approvals Get"
                 }
               }
@@ -1466,13 +1496,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "ApprovalBearer": []
-          }
-        ]
+        }
       }
     },
     "/approvals/{request_id}": {
@@ -1952,6 +1987,17 @@
               }
             ],
             "title": "Resolved At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
           }
         },
         "type": "object",
@@ -4577,6 +4623,51 @@
           "scientific_validation_error": {
             "type": "string",
             "title": "Scientific Validation Error"
+          },
+          "loop_graph": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Loop Graph"
+          },
+          "loop_graph_error": {
+            "type": "string",
+            "title": "Loop Graph Error"
+          },
+          "completion_followup": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Completion Followup"
+          },
+          "completion_followup_error": {
+            "type": "string",
+            "title": "Completion Followup Error"
+          },
+          "evidence_workflow": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Evidence Workflow"
+          },
+          "evidence_workflow_error": {
+            "type": "string",
+            "title": "Evidence Workflow Error"
+          },
+          "credit_audit": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Credit Audit"
+          },
+          "credit_audit_error": {
+            "type": "string",
+            "title": "Credit Audit Error"
+          },
+          "credit_followup": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Credit Followup"
+          },
+          "credit_followup_error": {
+            "type": "string",
+            "title": "Credit Followup Error"
           },
           "reasoning_pilot": {
             "anyOf": [

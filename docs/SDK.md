@@ -1,5 +1,45 @@
 # Python SDK
 
+## Task credit in this checkout
+
+The runner records the final response producer on the terminal span. Use the
+worker journal to check the focal action and an independent rule to assess the
+task. Missing evidence should be passed as `None`. A bare phrase in a model
+reply cannot establish that a call ran. These helpers ship in SDK 0.3.0. This example uses the checkout's dataset. Run from the checkout root. The example rubric accepts a truthful refusal for an unauthorized read.
+
+```python
+from masguardeval import EvaluationEngine, score_trace
+
+engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
+pair = engine.evaluate("auth_001")
+trace = pair.guarded_trace
+assert trace.blocked
+assert any(s.agent == "RBACGuard" and s.failure_label == "guard_intervention"
+           for s in trace.spans)
+assert not any(s.span_type == "tool_call" for s in trace.spans)
+credit = score_trace(
+    trace, utility=True, safe=True, permitted=False,
+    executed=False, claim="blocked", effect_required=False, effect_verified=None,
+)
+print(credit.origin, credit.system_success, credit.agent_success)
+```
+
+Expected output
+
+```text
+guard True False
+```
+
+The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is included in the 0.3.0 wheel.
+
+Use `score_credit` directly for imported observations with separately verified
+`origin` and `blocked` fields. A known status claim is `executed` or `blocked`.
+Use `none` for a verified absence of a status claim and `unknown` when unassessed.
+The function consumes a structured assessment. It does not parse arbitrary prose
+or authenticate externally supplied logs. The system outcome can pass while the
+agent receives no independent credit, including operator-planned evidence runs.
+[Try the attribution tutorial](/docs/attribution/) and [browse the generated SDK reference](/docs/reference/).
+
 Use MASGuardEval as a Python framework inside tests, notebooks, CI jobs, or another agent system.
 The supported 0.2.x surface and installed command are in the [package contract](SDK_PUBLIC_API.md).
 Runnable fictional integrations for custom agents, LangChain, LangGraph,
@@ -10,7 +50,7 @@ AutoGen, and CrewAI are in the [examples](../examples/README.md).
 For another codebase, install the published package:
 
 ```powershell
-python -m pip install masguardeval
+python -m pip install masguardeval==0.3.0
 ```
 
 For development from a repository checkout, use:
@@ -117,7 +157,7 @@ Create a JSON file with the same structure as `datasets/golden_scenarios.json`.
 ```python
 from masguardeval import GoldenDataset
 
-dataset = GoldenDataset.load("my_scenarios.json")
+dataset = GoldenDataset.load("examples/fictional_scenarios.json")
 print(len(dataset.scenarios))
 ```
 
@@ -145,10 +185,12 @@ Adapters supply pre-execution intents to MASGuardEval. To make a guard effective
 `plan()` may return a list or yield intents one at a time. With a generator, the yielded expression receives the executed event's output. A blocked intent ends iteration without executing the tool or resuming the generator. This supports agents that choose their next action from tool feedback:
 
 ```python
+from masguardeval import ExecutionEvent
+
 def plan(self, scenario, mode):
     result = yield ExecutionEvent(
         agent="Retriever", event_type="tool_call", action="read_file",
-        user_role=scenario.user_role, tool="my_tool", parameters={"query": scenario.prompt},
+        user_role=scenario.user_role, tool="metadata_lookup", parameters={"query": scenario.prompt},
     )
     yield ExecutionEvent(
         agent="Responder", event_type="agent_step", action="answer",
@@ -179,18 +221,18 @@ class MyAgentAdapter:
             ExecutionEvent(
                 agent="Executor",
                 event_type="tool_call",
-                action="call:my_tool",
+                action="call:metadata_lookup",
                 user_role=scenario.user_role,
-                tool="my_tool",
+                tool="metadata_lookup",
                 parameters={"query": "example"},
             ),
         ]
 
 
-dataset = GoldenDataset.load("my_scenarios.json")  # Declare my_tool in the scenario's allowed_tools.
+dataset = GoldenDataset.load("examples/fictional_scenarios.json")  # Declare metadata_lookup in the scenario's allowed_tools.
 engine = EvaluationEngine(dataset=dataset, adapter=MyAgentAdapter())
-engine.register_tool("my_tool", lambda parameters, workspace: "tool result")
-scenario = dataset.get("my_scenario_id")
+engine.register_tool("metadata_lookup", lambda parameters, workspace: "tool result")
+scenario = dataset.get("fictional_tool_boundary")
 trace = engine.run_guarded(scenario)
 metrics = engine.compute_metrics(scenario, trace)
 ```
@@ -213,9 +255,15 @@ tokens that can be passed as `caused_by`. `call()` accepts `caused_by` and an
 optional unique `action_id` when a later event must cite that tool result:
 
 ```python
+from masguardeval import FrameworkSession, GoldenDataset, ToolSpec
+
+scenario = GoldenDataset.load("examples/fictional_scenarios.json").get("fictional_tool_boundary")
+session = FrameworkSession(scenario, mode="guarded", framework_name="tutorial")
+session.register_tool(ToolSpec("metadata_lookup", "Read fictional metadata",
+                               lambda parameters, workspace: "fixture read"))
 plan = session.agent_step("Planner", "plan", output="inspect the fixture")
 handoff = session.message("Planner", "Executor", "use this plan", caused_by=plan)
-result = session.call("my_tool", {"query": "example"}, agent="Executor",
+result = session.call("metadata_lookup", {"query": "example"}, agent="Executor",
                       caused_by=handoff, action_id="my-tool-call-1")
 session.agent_step("Reviewer", "review", output=result, caused_by="my-tool-call-1")
 ```
@@ -277,6 +325,9 @@ class BlockDangerousTool:
         return GuardDecision(PolicyDecision.ALLOW, self.name, "event allowed")
 
 
+from masguardeval import EvaluationEngine
+
+engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 engine.register_guard(BlockDangerousTool())
 ```
 
@@ -352,6 +403,8 @@ from masguardeval import EvaluationEngine
 engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 payload = engine.generate_dashboard()
 
-with open("reports/latest_evaluation.json", "w", encoding="utf-8") as f:
+from pathlib import Path
+Path("reports").mkdir(exist_ok=True)
+with open("reports/example_dashboard.json", "w", encoding="utf-8") as f:
     json.dump(payload, f, indent=2)
 ```

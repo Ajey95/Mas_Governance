@@ -10,9 +10,34 @@ Run `python scripts/start_local_dashboard.py` from the checkout. Swagger and ReD
 http://127.0.0.1:8000
 ```
 
+The public documentation server exposes only the static schema. It cannot run these calls. Use a local workbench for the examples below.
+
+## Run a comparison and inspect the saved graph
+
+Start the workbench first. This example persists a scripted pair in your local store. Follow the returned trace ID so another user's latest run cannot change which graph you inspect.
+
+```python
+import json
+from urllib.request import Request, urlopen
+
+base = "http://127.0.0.1:8000"
+def request(path, method="GET"):
+    with urlopen(Request(base + path, method=method), timeout=10) as response:
+        return json.load(response)
+
+assert request("/health")["status"] == "ok"
+pair = request("/evaluations/auth_001", "POST")
+guarded = pair["guarded_trace"]
+graph = request("/runs/" + guarded["trace_id"] + "/graph")
+assert graph["trace_id"] == guarded["trace_id"]
+print(graph["scenario_id"], graph["mode"], guarded["blocked"])
+```
+
+Expected output is `auth_001 guarded True`. Inspect `graph["edges"]` to distinguish attempted and executed interactions. The local API can include a GuardRecovery span after the denial, so the CLI's default event count can differ by one. A GET of `/graph/auth_001?mode=guarded` creates a new reference graph without storing that run.
+
 ## Authentication
 
-The local `masguardeval.api:app` prototype has no user login; bind it to localhost. The Render entry point, `masguardeval.web:app`, has a shared research preview gate and, when `MASGUARDEVAL_REQUIRE_USER_AUTH=1`, a second Supabase Auth sign-in. Browser sessions use Secure, HttpOnly cookies. Saved runs, graphs, findings, reference runs, and streams are scoped to the verified user ID. A missing or invalid user session returns 401; HTML navigation redirects to `/user-login` after the preview gate. `GET /user-session` reports the signed-in email, and `POST /user-logout` clears the session. Approval endpoints additionally require `MASGUARDEVAL_APPROVAL_TOKEN` and an `Authorization: Bearer ...` header; if the token is unset, they return 503. Do not expose the local unprotected API to untrusted networks or feed it private production data.
+The local `masguardeval.api:app` prototype has no user login; bind it to localhost. The optional private preview entry point, `masguardeval.web:app`, has a shared research preview gate and, when `MASGUARDEVAL_REQUIRE_USER_AUTH=1`, a second Supabase Auth sign-in. Browser sessions use Secure, HttpOnly cookies. Saved runs, graphs, findings, reference runs, and streams are scoped to the verified user ID. A missing or invalid user session returns 401; HTML navigation redirects to `/user-login` after the preview gate. `GET /user-session` reports the signed-in email, and `POST /user-logout` clears the session. Approval endpoints additionally require `MASGUARDEVAL_APPROVAL_TOKEN` and an `Authorization: Bearer ...` header; if the token is unset, they return 503. Do not expose the local unprotected API to untrusted networks or feed it private production data.
 
 ## Response Format
 
@@ -119,7 +144,7 @@ field distinguishes an exploratory rule from no threshold.
 | `GET /runs/{trace_id}` | Retrieve one persisted trace and its spans. |
 | `GET /runs/{trace_id}/graph` | Rebuild a graph from the persisted trace. |
 | `GET /runs/{trace_id}/findings` | Return an evidence-linked descriptive findings report for that trace; this is not a human-adjudicated outcome. |
-| `GET /approvals` | List pending requests; bearer token required. |
+| `GET /approvals` | List pending requests. Add `history=true` for up to 100 recent decisions retained in the same authorization scope. |
 | `POST /approvals/{request_id}` | Decide a request with JSON `{"approve":true,"reason":"..."}`; bearer token required. |
 
 The legacy `GET /evaluate/{scenario_id}` and `GET /stream/{scenario_id}` routes remain available. Both start and persist a new run. New clients should use POST. The dashboard uses the existing GET stream for browser EventSource. A repeated call creates a new run. Before retrying after a timeout, check the run history.

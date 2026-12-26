@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Separate system and agent success with `score_trace`, `score_credit` and recorded response provenance.
+- Compute bounded removal and marginal effects for model, guard and harness with `attribute`. Missing intervention cells stay unknown.
+- Add opt-in progress-aware loop detection and recovery based on declared dependencies.
+- Publish paired trace walkthroughs, searchable guides, generated Python references and an offline notebook.
+
 ## 0.2.2
 
 - Add OpenAPI, OpenTelemetry export, and per-step and per-run model usage and estimated cost.

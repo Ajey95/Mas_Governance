@@ -40,3 +40,6 @@ docs/*
 !docs/MODEL_COST.md
 !docs/docs.json
 !docs/openapi.json
+
+!docs/public/
+!docs/public/*.md

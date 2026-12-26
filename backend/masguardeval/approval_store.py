@@ -42,13 +42,20 @@ class SQLiteApprovalBroker:
     @staticmethod
     def public(row):
         return {**json.loads(row["payload"]), "status": row["status"], "reason": row["reason"],
-                "resolved_at": row["resolved_at"]}
+                "resolved_at": row["resolved_at"],
+                "expires_at": datetime.fromtimestamp(row["expires"], timezone.utc).isoformat()}
 
     def list(self, status=None, *, owner_id=None):
         with self.transaction() as db:
             return [self.public(row) for row in db.execute(
                 """SELECT * FROM approval_queue WHERE owner IS ? AND (? IS NULL OR status=?)
                    ORDER BY expires LIMIT 500""", (owner_id, status, status))]
+
+    def recent_decisions(self, *, owner_id=None):
+        with self.transaction() as db:
+            return [self.public(row) for row in db.execute(
+                """SELECT * FROM approval_queue WHERE owner IS ? AND status <> 'pending'
+                   ORDER BY resolved_at DESC, id LIMIT 100""", (owner_id,))]
 
     def decide(self, request_id: str, approve: bool, reason: str, *, owner_id=None):
         if type(approve) is not bool or not reason.strip() or len(reason) > 500:

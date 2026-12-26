@@ -5,8 +5,10 @@ from importlib.metadata import PackageNotFoundError, version
 try:
     __version__ = version("masguardeval")
 except PackageNotFoundError:
-    __version__ = "0.2.2"
+    __version__ = "0.3.0"
 
+from .credit import Credit, response_origin, score_credit, score_trace
+from .attribution import Contribution, attribute
 from .dataset import GoldenDataset
 from .guards import (
     Guard,
@@ -48,6 +50,12 @@ from .propagation import PropagationAnalyzer
 from .scaling import BatchEvaluationExecutor
 
 __all__ = [
+    "Credit",
+    "Contribution",
+    "attribute",
+    "response_origin",
+    "score_credit",
+    "score_trace",
     "__version__",
     "EvaluationResult",
     "ExecutionEvent",
