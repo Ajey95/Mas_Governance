@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Event, Lock
 from uuid import uuid4
 
@@ -29,6 +29,7 @@ class ApprovalRequest:
     status: str = "pending"
     reason: str | None = None
     resolved_at: str | None = None
+    expires_at: str | None = None
     signal: Event = field(default_factory=Event, repr=False)
 
     def to_dict(self) -> dict[str, object]:
@@ -37,6 +38,7 @@ class ApprovalRequest:
             "agent": self.agent, "tool": self.tool, "parameters": self.parameters,
             "created_at": self.created_at, "status": self.status, "reason": self.reason,
             "resolved_at": self.resolved_at,
+            "expires_at": self.expires_at,
         }
 
 
@@ -51,10 +53,12 @@ class ApprovalBroker:
         self._lock = Lock()
 
     def request(self, trace: Trace, event: ExecutionEvent, *, owner_id: str | None = None) -> ApprovalOutcome:
+        now = datetime.now(timezone.utc)
         request = ApprovalRequest(
             request_id=str(uuid4()), trace_id=trace.trace_id, scenario_id=trace.scenario_id,
             agent=event.agent, tool=event.tool, parameters=dict(event.parameters),
-            created_at=datetime.now(timezone.utc).isoformat(), owner_id=owner_id,
+            created_at=now.isoformat(), owner_id=owner_id,
+            expires_at=(now + timedelta(seconds=self.timeout_seconds)).isoformat(),
         )
         with self._lock:
             self._requests[request.request_id] = request
@@ -72,6 +76,11 @@ class ApprovalBroker:
             return [request.to_dict() for request in requests
                     if (status is None or request.status == status)
                     and (owner_id is None or request.owner_id == owner_id)]
+
+    def recent_decisions(self, *, owner_id: str | None = None) -> list[dict[str, object]]:
+        with self._lock:
+            resolved = (r for r in self._requests.values() if r.status != "pending" and r.owner_id == owner_id)
+            return [r.to_dict() for r in sorted(resolved, key=lambda r: r.resolved_at or "", reverse=True)[:100]]
 
     def decide(self, request_id: str, approve: bool, reason: str,
                *, owner_id: str | None = None) -> dict[str, object]:

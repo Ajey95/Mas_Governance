@@ -51,11 +51,19 @@ class PropagationAnalyzer:
                 edges.append((span.parent_span_id, span.span_id))
 
             dependency_parent = span.metadata.get("causal_parent_span_id")
-            if not dependency_parent and span.metadata.get("caused_by"):
+            if span.metadata.get("causal_reference_status") in ("ambiguous", "missing"):
+                dependency_parent = None
+            if (not dependency_parent and span.metadata.get("caused_by")
+                    and "causal_reference_status" not in span.metadata):
                 # Saved traces from before explicit span IDs used a declared
                 # action reference plus a parent chain through guard spans.
                 dependency_parent = span.parent_span_id
+                visited = set()
                 while dependency_parent in spans_by_id and spans_by_id[dependency_parent].span_type == "guard_decision":
+                    if dependency_parent in visited:
+                        dependency_parent = None
+                        break
+                    visited.add(dependency_parent)
                     dependency_parent = spans_by_id[dependency_parent].parent_span_id
             if (span.span_type != "guard_decision" and isinstance(dependency_parent, str) and dependency_parent in positions
                     and positions[dependency_parent] < positions[span.span_id]):

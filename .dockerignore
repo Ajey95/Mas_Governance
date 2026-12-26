@@ -32,5 +32,14 @@ docs/*
 !docs/EXPERIMENTS.md
 !docs/METRICS.md
 !docs/ARCHITECTURE.md
+!docs/CLI_REFERENCE.md
+!docs/OBSERVABILITY.md
+!docs/STUDY_EXPLORER.md
+!docs/ROOT_CAUSE_STUDY.md
+!docs/FOLLOWUP.md
+!docs/MODEL_COST.md
 !docs/docs.json
 !docs/openapi.json
+
+!docs/public/
+!docs/public/*.md

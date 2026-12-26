@@ -36,6 +36,13 @@ jobs:
       - run: python -m pip install --upgrade build twine
       - run: python -m build --sdist --wheel backend --outdir dist
       - run: python -m twine check dist/*
+      - name: Verify exactly the wheel that will be uploaded
+        run: |
+          python -m venv "$RUNNER_TEMP/release"
+          "$RUNNER_TEMP/release/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/release/bin/python" -m pip check
+          "$RUNNER_TEMP/release/bin/python" -I scripts/build_docs_reference.py --stable --check
+          "$RUNNER_TEMP/release/bin/python" scripts/verify_docs.py --stable
       - uses: actions/upload-artifact@v5
         with:
           name: python-distributions

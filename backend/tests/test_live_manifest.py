@@ -17,3 +17,7 @@ def test_provider_endpoint_does_not_store_url_credentials_or_query():
         "backend/masguardeval/models.py", "backend/masguardeval/dataset.py",
         "backend/masguardeval/workspace.py",
     }
+    assert set(MODULE.source_hashes(guarded_completion=True)) - set(MODULE.source_hashes()) == {
+        "backend/masguardeval/credential_output.py", "backend/masguardeval/recovery.py",
+        "backend/masguardeval/plan_checks.py", "backend/masguardeval/workspace_response.py",
+    }

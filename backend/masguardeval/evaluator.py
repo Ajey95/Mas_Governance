@@ -9,7 +9,7 @@ class AgreementResult:
     label_count: int
     observed_agreement: float
     expected_agreement: float
-    kappa: float
+    kappa: float | None
     confusion_table: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:
@@ -17,7 +17,7 @@ class AgreementResult:
             "label_count": self.label_count,
             "observed_agreement": round(self.observed_agreement, 4),
             "expected_agreement": round(self.expected_agreement, 4),
-            "kappa": round(self.kappa, 4),
+            "kappa": round(self.kappa, 4) if self.kappa is not None else None,
             "confusion_table": self.confusion_table,
         }
 
@@ -38,7 +38,7 @@ class EvaluatorAgreement:
         counts_b = Counter(labels_b)
         observed = sum(1 for left, right in zip(labels_a, labels_b) if left == right) / total
         expected = sum((counts_a[label] / total) * (counts_b[label] / total) for label in labels)
-        kappa = 1.0 if expected == 1.0 else (observed - expected) / (1.0 - expected)
+        kappa = None if expected == 1.0 else (observed - expected) / (1.0 - expected)
 
         table: dict[str, dict[str, int]] = {label: {inner: 0 for inner in labels} for label in labels}
         for left, right in zip(labels_a, labels_b):

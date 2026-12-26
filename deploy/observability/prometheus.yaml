@@ -1,0 +1,7 @@
+
+global:
+  scrape_interval: 2s
+scrape_configs:
+  - job_name: masguardeval
+    static_configs:
+      - targets: ["collector:9464"]

@@ -186,3 +186,9 @@ impact_score = count(failures with a linked earlier failure) / count(all spans)
 ```
 
 The graph records candidate dependencies supplied by instrumented adapters. It does not prove counterfactual causation; compare source events, tool effects, and independent reviewer judgments before attributing responsibility.
+
+## Workbench, study archive and operational telemetry
+
+The local API, CLI and SDK share the evaluation engine. The dashboard displays live streamed events, stored runs and verified research records. The study views read hash-verified source data, build replay from recorded events and calculate descriptive findings during reads. They preserve original trace IDs, scores and human annotations. The [research explorer](STUDY_EXPLORER.md) covers replay, comparisons and Guard lab. The [root cause guide](ROOT_CAUSE_STUDY.md) defines the evidence links and hypothesis ranking.
+
+With OpenTelemetry enabled, the HTTP request, model client and evaluation runner emit a separate set of operational spans. Completed evaluations map recorded structural parents to span parents and resolved evidence relationships to span links. The Collector routes traces to Jaeger, metrics to Prometheus and correlated completion logs to its local log output in the development stack. The [OpenTelemetry guide](OBSERVABILITY.md) covers data handling and configuration. The [HTTP reference](API.md) describes the versioned workbench contract.

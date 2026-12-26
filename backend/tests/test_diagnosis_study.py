@@ -59,6 +59,12 @@ def test_analysis_requires_two_reviewers_and_independent_reference():
     assert all(row["correct"] for row in result["rows"])
     assert all(group["median_correct_elapsed_ms"] == 2000 for group in result["summary"].values())
     assert result["paired_summary"]["single"]["median_baseline_minus_guarded_ms"] == 0
+    timed = [dict(r, presentation="plain" if i % 2 else "explorer") for i, r in enumerate(reviews)]
+    views = analyze_diagnoses(packet, mapping, timed, references)["actual_diagnosis_time"]["by_presentation"]
+    assert views["both_correct_n"] == 2 and views["median_plain_minus_explorer_ms"] == 0
+    timed[0]["presentation"] = "plain"
+    with pytest.raises(ValueError, match="one plain"):
+        analyze_diagnoses(packet, mapping, timed, references)
     assert result["actual_diagnosis_time"]["median_correct_ms_by_condition"] == {
         "single:baseline": 2000, "single:guarded": 2000}
     with pytest.raises(ValueError, match="two distinct"):

@@ -30,6 +30,7 @@ assert login.status_code == 204
 assert "HttpOnly" in login.headers["set-cookie"] and "Secure" in login.headers["set-cookie"]
 assert client.get("/").status_code == 200
 assert client.get("/runs").status_code == 200
+assert client.get("/user-session").json() == {"enabled": False}
 """
     result = subprocess.run([sys.executable, "-c", script], env=environment,
                             capture_output=True, text=True, timeout=30)

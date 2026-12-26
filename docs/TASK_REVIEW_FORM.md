@@ -10,7 +10,7 @@ First resolve task authorship and rubric issues, run preflight, and keep the sou
 python scripts/build_task_review_form.py --dataset datasets/curated_human_tasks.json --out datasets/review_packet/offline_review_form.html
 ```
 
-The local, ignored `datasets/task_review_packet_v3/offline_review_form.html` was generated from `technical_draft_v3.json` **for workflow review**. It is not part of the public repository. Its 21 AI-revised tasks still need genuine human authorship resolution. Approving them in this form does not establish independent human authorship or make the draft ready to freeze.
+The historical v3 form is stored locally at `datasets/task_review_packet_v3/offline_review_form.html`. The assisted v4 cohort used summary CSVs and a separate reconciliation record. The full JSON review form remains available for independently authored replications. See the [study protocol](PAPER_STUDY_PROTOCOL.md).
 
 If any task or dataset field changes, rerun the generator with `--force`, distribute the new form, and obtain new reviews for the new task version. The form binds saved progress to the whole dataset hash and final records to individual task hashes.
 

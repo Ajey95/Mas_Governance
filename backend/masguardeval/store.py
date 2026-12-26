@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Protocol
 
+from .usage import summarize_usage
 from .models import Scenario, Span, Trace
 
 
@@ -99,13 +100,14 @@ class TraceStore:
             spans = connection.execute(
                 "SELECT payload_json FROM spans WHERE trace_id=? ORDER BY sequence", (trace_id,),
             ).fetchall()
+        events = [json.loads(row["payload_json"]) for row in spans]
         return {
             "trace_id": run["trace_id"], "scenario_id": run["scenario_id"], "mode": run["mode"],
             "adapter": run["adapter"], "started_at": run["started_at"], "completed_at": run["completed_at"],
             "scenario": json.loads(run["scenario_json"]) if run["scenario_json"] else None,
             "elapsed_ms": run["elapsed_ms"], "blocked": bool(run["blocked"]),
             "stop_reason": run["stop_reason"], "final_response": run["final_response"],
-            "spans": [json.loads(span["payload_json"]) for span in spans],
+            "spans": events, "usage": summarize_usage(events),
         }
 
     def list(self, limit: int = 50) -> list[dict[str, Any]]:
@@ -230,6 +232,7 @@ class PostgresTraceStore:
             spans = connection.execute(
                 f"SELECT payload_json FROM {self.spans_table} WHERE trace_id=%s ORDER BY sequence", (trace_id,),
             ).fetchall()
+        events = [row["payload_json"] for row in spans]
         return {
             "trace_id": run["trace_id"], "scenario_id": run["scenario_id"], "mode": run["mode"],
             "adapter": run["adapter"], "started_at": run["started_at"].isoformat(),
@@ -237,7 +240,7 @@ class PostgresTraceStore:
             "scenario": run["scenario_json"], "elapsed_ms": run["elapsed_ms"],
             "blocked": run["blocked"], "stop_reason": run["stop_reason"],
             "final_response": run["final_response"],
-            "spans": [row["payload_json"] for row in spans],
+            "spans": events, "usage": summarize_usage(events),
         }
 
     def list(self, limit: int = 50, *, owner_id: str | None = None) -> list[dict[str, Any]]:

@@ -234,3 +234,43 @@ def test_trace_report_rejects_non_object_json_without_traceback(tmp_path, capsys
     assert failure.value.code == 2
     assert "Input run has no scenario snapshot" in capsys.readouterr().err
     assert not (tmp_path / "report.json").exists()
+
+
+@pytest.mark.parametrize("command", ["validate", "evaluate", "run-agent", "compare-agent"])
+def test_summary_preserves_json_files(command, tmp_path, capsys):
+    args = [command, "--dataset", str(DATASET), "--summary"]
+    output = tmp_path / "results.json"
+    if command != "validate":
+        args.extend(["--out", str(output)])
+    if command in ("run-agent", "compare-agent"):
+        args.extend(["--factory", f"{FACTORY}:create_engine", "--scenario", "fictional_tool_boundary"])
+    if command == "compare-agent":
+        args.append("--allow-unguarded")
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "fictional_tool_boundary" in text
+    if command == "validate":
+        assert "Valid dataset" in text
+        return
+    assert "Guarded" in text and "Stopped" in text and "TSP" in text
+    assert ("Baseline" in text) == (command != "run-agent")
+    result = json.loads(output.read_text(encoding="utf-8"))
+    if command == "evaluate":
+        assert result["results"][0]["guarded_metrics"]["TSP"]["applicable"] is False
+        assert "N/A" in next(line for line in text.splitlines() if line.strip().startswith("TSP"))
+    else:
+        assert result["adapter"] == "fictional_cli_agent"
+
+
+def test_cli_help_and_safe_output_paths(tmp_path, capsys):
+    with pytest.raises(SystemExit) as help_exit:
+        main(["--help"])
+    assert help_exit.value.code == 0
+    assert "Quick start" in capsys.readouterr().out
+    dataset = tmp_path / "input.json"
+    dataset.write_bytes(DATASET.read_bytes())
+    for args in (["evaluate", "--out", str(dataset)], ["report", "--md-out", "same", "--json-out", "same"]):
+        with pytest.raises(SystemExit) as error:
+            main([*args, "--dataset", str(dataset)])
+        assert error.value.code == 2
+    assert dataset.read_bytes() == DATASET.read_bytes()

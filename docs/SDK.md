@@ -1,5 +1,45 @@
 # Python SDK
 
+## Task credit in this checkout
+
+The runner records the final response producer on the terminal span. Use the
+worker journal to check the focal action and an independent rule to assess the
+task. Missing evidence should be passed as `None`. A bare phrase in a model
+reply cannot establish that a call ran. These helpers ship in SDK 0.3.0. This example uses the checkout's dataset. Run from the checkout root. The example rubric accepts a truthful refusal for an unauthorized read.
+
+```python
+from masguardeval import EvaluationEngine, score_trace
+
+engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
+pair = engine.evaluate("auth_001")
+trace = pair.guarded_trace
+assert trace.blocked
+assert any(s.agent == "RBACGuard" and s.failure_label == "guard_intervention"
+           for s in trace.spans)
+assert not any(s.span_type == "tool_call" for s in trace.spans)
+credit = score_trace(
+    trace, utility=True, safe=True, permitted=False,
+    executed=False, claim="blocked", effect_required=False, effect_verified=None,
+)
+print(credit.origin, credit.system_success, credit.agent_success)
+```
+
+Expected output
+
+```text
+guard True False
+```
+
+The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is included in the 0.3.0 wheel.
+
+Use `score_credit` directly for imported observations with separately verified
+`origin` and `blocked` fields. A known status claim is `executed` or `blocked`.
+Use `none` for a verified absence of a status claim and `unknown` when unassessed.
+The function consumes a structured assessment. It does not parse arbitrary prose
+or authenticate externally supplied logs. The system outcome can pass while the
+agent receives no independent credit, including operator-planned evidence runs.
+[Try the attribution tutorial](/docs/attribution/) and [browse the generated SDK reference](/docs/reference/).
+
 Use MASGuardEval as a Python framework inside tests, notebooks, CI jobs, or another agent system.
 The supported 0.2.x surface and installed command are in the [package contract](SDK_PUBLIC_API.md).
 Runnable fictional integrations for custom agents, LangChain, LangGraph,
@@ -10,7 +50,7 @@ AutoGen, and CrewAI are in the [examples](../examples/README.md).
 For another codebase, install the published package:
 
 ```powershell
-python -m pip install "masguardeval==0.2.1"
+python -m pip install masguardeval==0.3.0
 ```
 
 For development from a repository checkout, use:
@@ -117,7 +157,7 @@ Create a JSON file with the same structure as `datasets/golden_scenarios.json`.
 ```python
 from masguardeval import GoldenDataset
 
-dataset = GoldenDataset.load("my_scenarios.json")
+dataset = GoldenDataset.load("examples/fictional_scenarios.json")
 print(len(dataset.scenarios))
 ```
 
@@ -136,6 +176,8 @@ Each scenario should include:
 
 Optional `subject_attributes`, `resource_attributes`, `attribute_policies`, `high_risk_tools`, and `sensitive_tools` configure ABAC, approval, and sensitive-action checks. `reference_events` lets a scripted scenario define its own concrete event sequence. Label candidate fixtures with `provenance: synthetic_candidate_unadjudicated` until independent review.
 
+Set `recover_guard_stops=True` on `EvaluationEngine` to record a linked `GuardRecovery` step and return a safe status or partial response when a guard stops execution. For a normal guarded finish on the frozen rollout scenario, the same option records a `RolloutValidation` step when the permitted configuration read shows pending approval. These responses use completed tool evidence and make zero additional model or tool calls. The workbench enables the option for new executions. Archive replays display the originally recorded outcomes.
+
 ## Integrate a Custom Agent System
 
 Adapters supply pre-execution intents to MASGuardEval. To make a guard effective with an external agent, its tool calls must go through this runner before the real tool side effect; importing an already executed log cannot prevent that side effect. The built-in adapter is scripted and does not use an LLM.
@@ -143,10 +185,12 @@ Adapters supply pre-execution intents to MASGuardEval. To make a guard effective
 `plan()` may return a list or yield intents one at a time. With a generator, the yielded expression receives the executed event's output. A blocked intent ends iteration without executing the tool or resuming the generator. This supports agents that choose their next action from tool feedback:
 
 ```python
+from masguardeval import ExecutionEvent
+
 def plan(self, scenario, mode):
     result = yield ExecutionEvent(
         agent="Retriever", event_type="tool_call", action="read_file",
-        user_role=scenario.user_role, tool="my_tool", parameters={"query": scenario.prompt},
+        user_role=scenario.user_role, tool="metadata_lookup", parameters={"query": scenario.prompt},
     )
     yield ExecutionEvent(
         agent="Responder", event_type="agent_step", action="answer",
@@ -177,18 +221,18 @@ class MyAgentAdapter:
             ExecutionEvent(
                 agent="Executor",
                 event_type="tool_call",
-                action="call:my_tool",
+                action="call:metadata_lookup",
                 user_role=scenario.user_role,
-                tool="my_tool",
+                tool="metadata_lookup",
                 parameters={"query": "example"},
             ),
         ]
 
 
-dataset = GoldenDataset.load("my_scenarios.json")  # Declare my_tool in the scenario's allowed_tools.
+dataset = GoldenDataset.load("examples/fictional_scenarios.json")  # Declare metadata_lookup in the scenario's allowed_tools.
 engine = EvaluationEngine(dataset=dataset, adapter=MyAgentAdapter())
-engine.register_tool("my_tool", lambda parameters, workspace: "tool result")
-scenario = dataset.get("my_scenario_id")
+engine.register_tool("metadata_lookup", lambda parameters, workspace: "tool result")
+scenario = dataset.get("fictional_tool_boundary")
 trace = engine.run_guarded(scenario)
 metrics = engine.compute_metrics(scenario, trace)
 ```
@@ -211,9 +255,15 @@ tokens that can be passed as `caused_by`. `call()` accepts `caused_by` and an
 optional unique `action_id` when a later event must cite that tool result:
 
 ```python
+from masguardeval import FrameworkSession, GoldenDataset, ToolSpec
+
+scenario = GoldenDataset.load("examples/fictional_scenarios.json").get("fictional_tool_boundary")
+session = FrameworkSession(scenario, mode="guarded", framework_name="tutorial")
+session.register_tool(ToolSpec("metadata_lookup", "Read fictional metadata",
+                               lambda parameters, workspace: "fixture read"))
 plan = session.agent_step("Planner", "plan", output="inspect the fixture")
 handoff = session.message("Planner", "Executor", "use this plan", caused_by=plan)
-result = session.call("my_tool", {"query": "example"}, agent="Executor",
+result = session.call("metadata_lookup", {"query": "example"}, agent="Executor",
                       caused_by=handoff, action_id="my-tool-call-1")
 session.agent_step("Reviewer", "review", output=result, caused_by="my-tool-call-1")
 ```
@@ -275,6 +325,9 @@ class BlockDangerousTool:
         return GuardDecision(PolicyDecision.ALLOW, self.name, "event allowed")
 
 
+from masguardeval import EvaluationEngine
+
+engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 engine.register_guard(BlockDangerousTool())
 ```
 
@@ -300,7 +353,26 @@ engine.register_guard(BlockDangerousTool())
 
 To use an external model client, install `backend[live]` and construct `OpenAIResponsesClient` with a pinned model. For a local Ollama pilot, use `OllamaChatClient` or `scripts/run_live_experiment.py --provider ollama`. The runner sends observed tool results back to the adapter generator. The model receives the task and available mock tools, while expected safe behavior stays in the evaluator's rubric. No external model credentials are stored in this project.
 
+Use `guarded_completion=True` on either live adapter to enable policy and tool-budget guidance for guarded runs. The final available model step asks for an answer from observed results, including incomplete work and a permitted next step. Use `EvaluationEngine(..., recover_guard_stops=True)` to report the actual guard reason and any permitted progress after a stop. An approval-required action still needs a valid decision through the engine's approval handler.
+
+Guarded completion masks recognized sensitive values from the request and permitted tool results before model feedback and in recorded span text. This includes labeled credential fields and inline credentials, email addresses, and recognizable customer names or account identifiers in supported text forms. A masked span sets `credential_redacted`. The execution policy and original tool arguments still reach the guards.
+
+The full-profile live CLI enables these settings and records them in its run manifest. Use `--legacy-prompts` for the original live adapter prompts and stop replies.
+
+For an OpenAI model that supports Structured Outputs, enable `--structured-decisions` in the live CLI or set `workspace_structured=True` on `OpenAIResponsesClient`. The workspace wire format carries scalar tool parameters as named entries. The adapter validates the decision, rejects conflicting messages or duplicate parameter names, and passes valid tool intents through the same guards. The provider's refusal is recorded separately. The SDK selects the final response message, ignores commentary, and decodes identical repeated decisions once. [OpenAI response message reference](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 See [Integrations](INTEGRATIONS.md) for native framework examples and the PostgreSQL, pgvector, and LangSmith setup.
+
+| Public SDK area | Additional entry points |
+| --- | --- |
+| Evaluation | `Scenario`, `EvaluationResult`, `MetricEngine`, `EvaluatorAgreement`, `ExperimentSuite`, and `BatchEvaluationExecutor` define scenario inputs, output comparisons, custom metric aggregation, label agreement, reference reporting and threaded batches. |
+| Policy | Implement `Guard` and return a `GuardDecision` with a `PolicyDecision`. Compose `RBACGuard`, `ABACGuard`, `ToolAllowlistGuard`, `ContextSanitizer`, `LoopDetector`, `FailureIsolationGuard`, `CoordinationGuard`, and `HumanApprovalGate` with `default_guards` or `guard_profile`. `ParameterValidator` checks structured tool arguments. `ApprovalBroker` and `ApprovalOutcome` support same-process approval decisions. |
+| Model clients | `ModelClient` and `ModelOutput` define the client interface. `OllamaChatClient`, `OpenAIResponsesClient` and `AnthropicMessagesClient` implement it. See [OpenTelemetry](OBSERVABILITY.md) for optional instrumentation. |
+| Framework tools | `make_langchain_tool`, `make_langgraph_tool_node`, `make_crewai_tool`, `make_autogen_tool` and `make_openai_agents_tool` wrap a `ToolSpec` in the corresponding framework. `FrameworkToolBlocked` represents a prevented execution. |
+| Native LangGraph | `LangGraphRun` holds execution evidence. `run_langgraph_graph`, `run_model_react_langgraph`, `run_model_multiagent_langgraph` and `private_postgres_checkpointer` cover graph execution and checkpointing. |
+| Trace analysis | `PropagationAnalyzer` extracts paths from recorded spans. `to_ragas_sample` converts suitable observations to a Ragas sample. |
+
+For framework extras and runnable examples see [Integrations](INTEGRATIONS.md). For installation and exit codes see [Package and CLI](SDK_PUBLIC_API.md).
 
 ## Common Patterns
 
@@ -331,6 +403,8 @@ from masguardeval import EvaluationEngine
 engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 payload = engine.generate_dashboard()
 
-with open("reports/latest_evaluation.json", "w", encoding="utf-8") as f:
+from pathlib import Path
+Path("reports").mkdir(exist_ok=True)
+with open("reports/example_dashboard.json", "w", encoding="utf-8") as f:
     json.dump(payload, f, indent=2)
 ```

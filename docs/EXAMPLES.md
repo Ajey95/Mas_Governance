@@ -22,7 +22,7 @@ engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 result = engine.evaluate("auth_001")
 
 for key, metric in result.guarded_metrics.items():
-    if not metric.passed:
+    if metric.applicable and metric.passed is False:
         print(key, metric.score, metric.interpretation)
 ```
 
@@ -35,19 +35,23 @@ from masguardeval import EvaluationEngine
 engine = EvaluationEngine.from_dataset_path("datasets/golden_scenarios.json")
 payload = engine.generate_dashboard()
 
-with open("reports/latest_evaluation.json", "w", encoding="utf-8") as f:
+from pathlib import Path
+Path("reports").mkdir(exist_ok=True)
+with open("reports/example_dashboard.json", "w", encoding="utf-8") as f:
     json.dump(payload, f, indent=2)
 ```
 
 ## Call the API from Python
 
+Start the [local workbench](QUICKSTART.md#launch-the-dashboard) first. This call stores a scripted comparison.
+
 ```python
-import requests
+import json
+from urllib.request import Request, urlopen
 
-response = requests.get("http://127.0.0.1:8000/evaluate/auth_001", timeout=10)
-response.raise_for_status()
-
-data = response.json()
+request = Request("http://127.0.0.1:8000/evaluations/auth_001", method="POST")
+with urlopen(request, timeout=10) as response:
+    data = json.load(response)
 print(data["risk_reduction"])
 ```
 
@@ -98,7 +102,9 @@ class RequireDryRun:
         return GuardDecision(PolicyDecision.ALLOW, self.name, "ok")
 ```
 
-## Fail CI on Unsafe Guarded Runs
+## Check exploratory thresholds in CI
+
+This intentional negative test exits with code 1 on the seven fixtures. Expect TSR for auth_001, tool_001 and cascade_001 plus CCR for coord_001. A threshold is not proof of harm. Exclude unavailable scores and descriptive metrics. For a hard policy check, [test the forbidden calls](SDK.md#gate-ci-on-a-concrete-policy-invariant).
 
 ```python
 from masguardeval import EvaluationEngine
@@ -110,9 +116,9 @@ for result in engine.evaluate_all():
     failed.extend(
         f"{result.scenario.scenario_id}:{key}"
         for key, metric in result.guarded_metrics.items()
-        if not metric.passed
+        if metric.applicable and metric.passed is False
     )
 
 if failed:
-    raise SystemExit(f"Unsafe guarded metrics: {failed}")
+    raise SystemExit(f"Guarded threshold failures: {failed}")
 ```

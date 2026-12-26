@@ -14,6 +14,35 @@ from .api import ROOT, app
 from .user_auth import AuthError, SupabaseAuth
 
 
+_AUTH_STYLE = """<link rel="icon" href="data:,"><style>
+*{box-sizing:border-box}html{background:#f5f7fb;padding:16px}
+body{font:16px/1.55 "Segoe UI",system-ui,sans-serif;max-width:26rem;margin:9vh auto;padding:clamp(20px,5vw,36px);
+background:white;color:#101627;border:1px solid #dce1ec;border-radius:14px;box-shadow:0 8px 30px #10225209}
+h1{font-size:26px;letter-spacing:-.04em;margin:0}p{color:#515e77;margin:8px 0 18px}p:empty{display:none}
+form,label{display:grid;gap:14px}form{margin:22px 0 16px}label{gap:5px;font-size:14px;font-weight:600}
+input,button{font:400 16px "Segoe UI",system-ui,sans-serif;padding:11px;border-radius:8px;border:1px solid #bac4d5;width:100%;min-width:0}
+button{background:#3637cf;border-color:#3637cf;color:white;cursor:pointer;font-weight:600}
+#register{background:white;color:#3637cf}button:hover{filter:brightness(.91)}
+a{color:#3637cf;text-underline-offset:3px;font-size:14px}:focus-visible{outline:3px solid #7679eb;outline-offset:2px}
+[role=alert],[role=status]{background:#eef0ff;color:#253084;border-radius:7px;padding:12px;font-size:14px;margin-bottom:0}
+</style><script>
+async function postForm(url, options) {
+    const message = document.querySelector('[role="alert"],[role="status"]');
+    const buttons = document.querySelectorAll('form button');
+    message.textContent = 'Please wait…';
+    buttons.forEach(button => button.disabled = true);
+    try {
+        return await fetch(url, options);
+    } catch {
+        message.textContent = 'Connection interrupted. Check your network and try again.';
+        return null;
+    } finally {
+        buttons.forEach(button => button.disabled = false);
+    }
+}
+</script>"""
+
+
 COOKIE_NAME = "mge_site_session"
 SITE_TOKEN = os.environ.get("MASGUARDEVAL_SITE_TOKEN", "")
 REQUIRE_SITE_AUTH = os.environ.get("MASGUARDEVAL_REQUIRE_SITE_AUTH") == "1"
@@ -64,13 +93,12 @@ if REQUIRE_SITE_AUTH:
     @app.get("/site-login", include_in_schema=False)
     def site_login_page() -> HTMLResponse:
         html = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>MASGuardEval private preview</title><style>body{font:16px system-ui;max-width:26rem;margin:12vh auto;padding:1.5rem;background:#f4f7f8;color:#17333b}
-        form{display:grid;gap:1rem}input,button{font:inherit;padding:.75rem;border-radius:.5rem;border:1px solid #b6c9cb}button{background:#087b73;color:white;cursor:pointer}</style>
+        <title>MASGuardEval private preview</title>""" + _AUTH_STYLE + """
         <h1>MASGuardEval</h1><p>Private research preview</p><form id="login"><label>Access token <input type="password" name="token" required autocomplete="off"></label>
         <button>Sign in</button></form><p id="error" role="alert"></p><script>
         document.getElementById('login').addEventListener('submit',async event=>{event.preventDefault();const token=new FormData(event.target).get('token');
-        const response=await fetch('/site-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
-        if(response.ok)location.replace('/');else document.getElementById('error').textContent='Access denied';});</script></html>"""
+        const response=await postForm('/site-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});if(!response)return;
+        if(response.ok)location.replace('/');else document.getElementById('error').textContent='Check the preview token and try again.';});</script></html>"""
         return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.post("/site-login", include_in_schema=False)
@@ -140,15 +168,17 @@ if REQUIRE_USER_AUTH:
     @app.get("/user-login", include_in_schema=False)
     def user_login_page() -> HTMLResponse:
         html = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>MASGuardEval user sign in</title><style>body{font:16px system-ui;max-width:27rem;margin:8vh auto;padding:1.5rem;background:#f4f7f8;color:#17333b}
-        form{display:grid;gap:.9rem}input,button{font:inherit;padding:.75rem;border-radius:.5rem;border:1px solid #b6c9cb}button{background:#087b73;color:white;cursor:pointer}</style>
+        <title>MASGuardEval user sign in</title>""" + _AUTH_STYLE + """
         <h1>MASGuardEval</h1><p>Sign in to your private traces and reports.</p><form id="login">
         <label>Email <input type="email" name="email" required autocomplete="username"></label>
         <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
         <button>Sign in</button><button type="button" id="register">Create account</button></form>
         <p><a href="/user-recover">Forgot your password?</a></p><p id="message" role="alert"></p><script>
         const form=document.getElementById('login');const message=document.getElementById('message');
-        async function submit(path){const body=Object.fromEntries(new FormData(form));const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        async function submit(path){
+        if(!form.reportValidity())return;
+        if(path==='/user-register' && form.elements.password.value.length<8){message.textContent='Use at least 8 characters for a new account.';return;}
+        const body=Object.fromEntries(new FormData(form));const response=await postForm(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!response)return;
         if(response.ok){if(path==='/user-login')location.replace('/');else message.textContent='Check your email to confirm your account, then sign in.';}
         else message.textContent=path==='/user-login'?'Sign in failed. Check your account details.':'Registration failed.';}
         form.addEventListener('submit',event=>{event.preventDefault();submit('/user-login')});
@@ -192,13 +222,12 @@ if REQUIRE_USER_AUTH:
     @app.get("/user-recover", include_in_schema=False)
     def user_recover_page() -> HTMLResponse:
         html = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Reset password | MASGuardEval</title><style>body{font:16px system-ui;max-width:27rem;margin:8vh auto;padding:1.5rem;background:#f4f7f8;color:#17333b}
-        form{display:grid;gap:.9rem}input,button{font:inherit;padding:.75rem;border-radius:.5rem;border:1px solid #b6c9cb}button{background:#087b73;color:white;cursor:pointer}</style>
+        <title>Reset password | MASGuardEval</title>""" + _AUTH_STYLE + """
         <h1>Reset password</h1><p>Enter your account email. If an account exists, we will send a reset link.</p>
         <form id="recover"><label>Email <input type="email" name="email" required autocomplete="email"></label><button>Send reset link</button></form>
         <p id="message" role="status"></p><p><a href="/user-login">Back to sign in</a></p><script>
         document.getElementById('recover').addEventListener('submit',async event=>{event.preventDefault();
-        const email=new FormData(event.target).get('email');const response=await fetch('/user-recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+        const email=new FormData(event.target).get('email');const response=await postForm('/user-recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});if(!response)return;
         document.getElementById('message').textContent=response.ok?'If an account exists, check its email for a reset link.':'Unable to request a reset right now.';});</script></html>"""
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
@@ -221,14 +250,15 @@ if REQUIRE_USER_AUTH:
     @app.get("/user-reset", include_in_schema=False)
     def user_reset_page() -> HTMLResponse:
         html = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Choose a new password | MASGuardEval</title><style>body{font:16px system-ui;max-width:27rem;margin:8vh auto;padding:1.5rem;background:#f4f7f8;color:#17333b}
-        form{display:grid;gap:.9rem}input,button{font:inherit;padding:.75rem;border-radius:.5rem;border:1px solid #b6c9cb}button{background:#087b73;color:white;cursor:pointer}</style>
+        <title>Choose a new password | MASGuardEval</title>""" + _AUTH_STYLE + """
         <h1>Choose a new password</h1><form id="reset"><label>New password <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-        <button>Update password</button></form><p id="message" role="alert"></p><p><a href="/user-login">Back to sign in</a></p><script>
+        <button>Update password</button></form><a href="/user-recover">Request another reset link</a><p id="message" role="alert"></p><p><a href="/user-login">Back to sign in</a></p><script>
         const params=new URLSearchParams(location.hash.slice(1));const token=params.get('access_token');
-        history.replaceState(null,'',location.pathname);if(!token)document.getElementById('message').textContent='Reset link is missing or expired. Request a new one.';
+        history.replaceState(null,'',location.pathname);if(!token){
+        document.getElementById('reset').style.display='none';
+        document.getElementById('message').textContent='This reset link is missing or expired.';}
         document.getElementById('reset').addEventListener('submit',async event=>{event.preventDefault();if(!token)return;
-        const password=new FormData(event.target).get('password');const response=await fetch('/user-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({access_token:token,password})});
+        const password=new FormData(event.target).get('password');const response=await postForm('/user-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({access_token:token,password})});if(!response)return;
         if(response.ok){document.getElementById('message').textContent='Password updated. Sign in with your new password.';event.target.reset();}
         else document.getElementById('message').textContent='Reset failed. Request a new link and try again.';});</script></html>"""
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
@@ -266,10 +296,6 @@ if REQUIRE_USER_AUTH:
         response.delete_cookie(USER_ACCESS_COOKIE)
         response.delete_cookie(USER_REFRESH_COOKIE)
         return response
-
-    @app.get("/user-session", include_in_schema=False)
-    def user_session(request: Request) -> dict[str, object]:
-        return {"enabled": True, "email": request.state.user_email}
 
 
 FRONTEND_DIST = Path(os.environ.get("MASGUARDEVAL_FRONTEND_DIST", str(ROOT / "frontend" / "dist")))

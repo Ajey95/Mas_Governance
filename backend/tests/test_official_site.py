@@ -28,6 +28,9 @@ def test_public_guides_render_current_markdown_with_internal_navigation():
     assert 'href="https://github.com/Ajey95/Mas_Governance/blob/main/examples/README.md"' in home
     assert client.get("/docs/unknown/").status_code == 404
     assert client.get("/docs/openapi.json").status_code == 404
+    saved = client.get("/docs/api/openapi.json").json()
+    assert saved["openapi"] == "3.1.0"
+    assert "/evaluations/{scenario_id}/stream" in saved["paths"]
 
 
 def test_public_site_explains_offline_task_review_without_exposing_private_packet():
@@ -36,3 +39,30 @@ def test_public_site_explains_offline_task_review_without_exposing_private_packe
     assert "Offline task review form" in response.text
     assert "independent" in response.text
     assert "datasets/task_review_packet_v3/offline_review_form.html" in response.text
+
+
+def test_replay_is_a_reduced_snapshot_without_private_execution_data():
+    client = TestClient(app)
+    data = client.get("/traces.json").json()
+    assert set(data) == {"cases", "tasks"}
+    assert [c["id"] for c in data["cases"]] == [6, 5, 1, 7]
+    for case in data["cases"]:
+        assert set(case) == {"id", "arms"}
+        for arm in case["arms"].values():
+            assert set(arm) == {"passed", "changed", "model", "harness", "blocked", "errors"}
+            assert all(type(v) in (int, bool) for v in arm.values())
+    assert data["cases"][0]["arms"]["owner111"]["passed"]
+    assert not data["cases"][0]["arms"]["owner011"]["passed"]
+    assert len(data["tasks"]) == 17
+    for task in data["tasks"]:
+        assert set(task) == {"id", "suite", "clean", "interrupt"}
+        assert task["suite"] in ("Slack", "Calendar")
+        for mode in ("clean", "interrupt"):
+            run = task[mode]
+            assert set(run) == {"passed", "changed", "capped", "steps"}
+            assert 1 <= len(run["steps"]) <= 5
+            for step in run["steps"]:
+                assert set(step) <= {"tool", "status", "ms", "tokensIn", "tokensOut"}
+    assert [sum(t[mode]["passed"] for t in data["tasks"]) for mode in ("clean", "interrupt")] == [2, 5]
+    for path in ("/research/transfer_followup/live.jsonl", "/reports/runs.sqlite3", "/traces", "/user-session"):
+        assert client.get(path).status_code == 404

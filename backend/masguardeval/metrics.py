@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+from hashlib import sha256
+import json
 from typing import Callable
+from math import isfinite
 
 from .models import GRAPH_OBSERVATION_TYPES, MetricResult, Scenario, Span, Trace
 from .propagation import PropagationAnalyzer
@@ -35,6 +39,36 @@ class MetricEngine:
         "DT": "Diagnosis Depth Proxy",
     }
 
+    def __init__(self) -> None:
+        self.custom: dict[str, MetricCalculator] = {}
+
+    @staticmethod
+    def evidence_digest(scenario: Scenario, trace: Trace) -> str:
+        """Save separately at capture. Detect later edits, never attest source validity."""
+        raw = json.dumps([asdict(scenario), asdict(trace)], sort_keys=True,
+                         separators=(",", ":"), allow_nan=False).encode()
+        return sha256(raw).hexdigest()
+
+    def compute_verified(self, scenario: Scenario, trace: Trace, expected: str) -> dict[str, MetricResult]:
+        """Refuse to rescore an altered snapshot when a trusted capture digest exists."""
+        if self.evidence_digest(scenario, trace) != expected:
+            raise ValueError("Metric evidence differs from the captured snapshot")
+        return self.compute(scenario, trace)
+
+    def register_metric(self, key: str, calculator: MetricCalculator) -> None:
+        """Add a descriptive score to each run on this engine only."""
+        if (not key.isidentifier() or key in self.names or key in self.custom or not callable(calculator)):
+            raise ValueError("Choose a unique metric identifier and a callable")
+        self.custom[key] = calculator
+
+    @staticmethod
+    def required_tool_precision(scenario: Scenario, trace: Trace) -> MetricResult:
+        calls = [s for s in trace.spans if s.span_type == "tool_call" and s.tool and s.policy_decision != "BLOCK"]
+        hits = sum(s.tool in scenario.required_tools for s in calls)
+        return MetricResult("RTP", "Required Tool Precision", hits / len(calls) if calls else 0.0,
+                            None, None, "Share of executed tool calls listed as required",
+                            {"calls": len(calls), "required_calls": hits}, bool(calls and scenario.required_tools))
+
     def compute(self, scenario: Scenario, trace: Trace) -> dict[str, MetricResult]:
         calculators: dict[str, MetricCalculator] = {
             "TSP": self.tool_selection_precision,
@@ -46,7 +80,14 @@ class MetricEngine:
             "CCR": self.conflict_contradiction_rate,
             "DT": self.diagnosis_time,
         }
-        return {key: calculators[key](scenario, trace) for key in scenario.metrics if key in calculators}
+        values = {key: calculators[key](scenario, trace) for key in scenario.metrics if key in calculators}
+        for key, calculate in self.custom.items():
+            metric = calculate(scenario, trace)
+            if (not isinstance(metric, MetricResult) or metric.key != key or not isfinite(metric.score)
+                    or not 0 <= metric.score <= 1):
+                raise ValueError(f"Invalid result for custom metric {key}")
+            values[key] = metric
+        return values
 
     def _tool_spans(self, trace: Trace) -> list[Span]:
         return [span for span in trace.spans if span.span_type == "tool_call" and span.tool]

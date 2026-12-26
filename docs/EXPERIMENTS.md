@@ -18,6 +18,8 @@ These commands write files under `reports/`. They run scripted intents in a fres
 
 `run_propagation_analysis.py` reports structural parent-span links separately from declared `caused_by`/`causal_parent_span_id` dependencies. Only resolved dependency links support candidate failure-propagation paths; neither nesting nor event order proves causality. `run_scalability_batch.py` checks chunked local execution and shard manifests; it is not a performance benchmark for remote agents.
 
+Run `python scripts/benchmark_local_storage.py --out reports/local-storage-benchmark.json` to measure local batch throughput and SQLite growth at 100 and 1,000 scenario pairs. The benchmark uses the seven scripted scenarios, fresh temporary databases and one, four and eight workers. It verifies completed traces, span counts, database integrity and trace readback. These measurements cover local evaluation and storage with scripted decisions.
+
 API equivalents: `GET /experiments`, `GET /dashboard`, `GET /propagation/{scenario_id}`, `GET /scalability/batch`, and `POST /evaluator/agreement`.
 
 See [metric definitions](METRICS.md) and [research status](RESEARCH_STATUS.md) before using these outputs in a paper.

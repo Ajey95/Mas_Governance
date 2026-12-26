@@ -16,11 +16,11 @@
           },
           {
             "group": "Build",
-            "pages": ["SDK", "INTEGRATIONS", "EXAMPLES"]
+            "pages": ["SDK", "SDK_PUBLIC_API", "CLI_REFERENCE", "INTEGRATIONS", "EXAMPLES"]
           },
           {
             "group": "Concepts",
-            "pages": ["ARCHITECTURE", "METRICS", "EXPERIMENTS", "RELATED_WORK_AUDIT"]
+            "pages": ["ARCHITECTURE", "METRICS", "OBSERVABILITY", "MODEL_COST", "STUDY_EXPLORER", "ROOT_CAUSE_STUDY", "EXPERIMENTS", "FOLLOWUP", "RELATED_WORK_AUDIT"]
           }
         ]
       },

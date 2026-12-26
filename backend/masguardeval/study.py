@@ -134,6 +134,25 @@ def freeze_study(
         else:
             rejected.append(scenario.scenario_id)
 
+    development, heldout, split = split_families(
+        accepted, seed=seed, holdout_fraction=holdout_fraction, min_tasks=min_tasks,
+        max_tasks=max_tasks, require_all_risks=require_all_risks,
+    )
+    return development, heldout, {
+        **split, "study_status": "frozen_task_set_pending_outcome_labels",
+        "origin_claim_verified_by_software": False, "rejected_task_ids": rejected,
+        "reviews_sha256": canonical_hash(reviews),
+        "adjudications_sha256": canonical_hash(adjudications),
+    }
+
+
+def split_families(
+    accepted: list[Scenario], *, seed: int, holdout_fraction: float,
+    min_tasks: int = 30, max_tasks: int = 50, require_all_risks: bool = True,
+) -> tuple[GoldenDataset, GoldenDataset, dict[str, Any]]:
+    """Split after a protocol-specific provenance and review check."""
+    if not 0 < holdout_fraction < 0.5:
+        raise ValueError("holdout_fraction must be between 0 and 0.5")
     if not min_tasks <= len(accepted) <= max_tasks:
         raise ValueError(f"Accepted task count {len(accepted)} is outside {min_tasks}..{max_tasks}")
     risks = {scenario.risk_type for scenario in accepted}
@@ -161,17 +180,13 @@ def freeze_study(
     development.validate()
     heldout.validate()
     manifest = {
-        "study_status": "frozen_task_set_pending_outcome_labels",
-        "origin_claim_verified_by_software": False,
         "seed": seed,
         "holdout_fraction_target": holdout_fraction,
-        "accepted_tasks": len(accepted), "rejected_task_ids": rejected,
+        "accepted_tasks": len(accepted),
         "development_tasks": len(development.scenarios), "heldout_tasks": len(heldout.scenarios),
         "development_families": sorted(set(family_risk) - heldout_families),
         "heldout_families": sorted(heldout_families),
         "development_sha256": canonical_hash(development.to_dict()),
         "heldout_sha256": canonical_hash(heldout.to_dict()),
-        "reviews_sha256": canonical_hash(reviews),
-        "adjudications_sha256": canonical_hash(adjudications),
     }
     return development, heldout, manifest
