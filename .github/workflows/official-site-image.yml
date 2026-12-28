@@ -74,7 +74,7 @@ jobs:
           frontend/node_modules/.bin/playwright install --with-deps chromium
           node frontend/qa-public.cjs
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: documentation-screenshots
