@@ -9,6 +9,10 @@ permissions:
   contents: read
 
 jobs:
+  sdk:
+    uses: ./.github/workflows/sdk-package.yml
+  site:
+    uses: ./.github/workflows/official-site-image.yml
   build:
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +54,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [build, sdk, site]
     runs-on: ubuntu-latest
     environment:
       name: pypi

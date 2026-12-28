@@ -30,7 +30,7 @@ Use a fresh SQLite file for each test campaign. Close writers before copying a d
 | Symptom | Check | Action |
 | --- | --- | --- |
 | No Run guarded button | Workspace says Frozen study v4 | Select Example workspace, then Overview |
-| ImportError for score_trace | Inspect `python -m pip show masguardeval` | Install masguardeval 0.3.0 in the active environment |
+| ImportError for score_trace | Inspect `python -m pip show masguardeval` | Install masguardeval 0.4.0 in the active environment |
 | Command unavailable | Verify `python -m pip --version` and environment activation | Reinstall into the active interpreter and reopen the shell |
 | Cannot find example files | Check for `datasets/golden_scenarios.json` | Execute from the checkout root or use [the standalone example](/docs/stable/) |
 | No module named pytest | Runtime dependencies only | Install pytest and httpx as in [Quickstart](/docs/quickstart/) |

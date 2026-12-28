@@ -27,6 +27,7 @@ from .runner import EvaluationEngine
 from .progress import ProgressLoopDetector
 from .store import PostgresTraceStore, TraceStore
 from .trace_report import build_trace_report, trace_report_markdown
+from . import lab_commands
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -43,6 +44,7 @@ The reference adapter runs scripted examples. Use run-agent for your adapter."""
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, title="Commands", metavar="COMMAND")
+    lab_commands.register(commands)
 
     validate = commands.add_parser("validate", help="Validate a scenario dataset without running agents.")
     validate.add_argument("--dataset", type=Path, required=True, help="Path to a scenario JSON file.")
@@ -487,6 +489,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
     try:
+        if getattr(args, "lab", False):
+            return lab_commands.execute(args, lambda spec: _agent_factory(spec, parser))
         if args.command == "export":
             _export(args, parser)
             return 0

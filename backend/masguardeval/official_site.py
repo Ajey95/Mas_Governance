@@ -1,9 +1,10 @@
 """Public documentation site. Evaluation data and agent APIs stay on localhost."""
 
+import os
 import re
 from functools import lru_cache
 from fastapi.responses import PlainTextResponse
-from .guidebook import (GROUPS, STABLE, STABLE_GROUPS, PUBLIC_FILES, catalogue, guide_content, install, sections, widgets)
+from .guidebook import (GROUPS, STABLE, STABLE_GROUPS, STABLE_VERSION, PUBLIC_FILES, catalogue, guide_content, install, sections, widgets)
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -53,7 +54,11 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 @app.get("/health", include_in_schema=False)
 def health() -> dict[str, str]:
-    return {"status": "ok", "surface": "official_site"}
+    info = {"status": "ok", "surface": "official_site", "version": STABLE_VERSION}
+    revision = os.environ.get("RENDER_GIT_COMMIT", "")
+    if re.fullmatch(r"[0-9a-f]{40}", revision):
+        info["revision"] = revision
+    return info
 
 
 def _heading_id(value: str) -> str:

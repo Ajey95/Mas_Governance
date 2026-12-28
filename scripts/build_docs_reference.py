@@ -10,7 +10,7 @@ OUT = ROOT / "docs/public"
 
 
 def reference(sdk, stable):
-    label = "PyPI 0.3.0" if stable else "development"
+    label = "PyPI 0.4.0" if stable else "development"
     lines = [f"# Python reference · {label}", "",
              "Generated from the package exports. Import names from `masguardeval`. "
              "Each class lists its declared public methods. Signatures omit implicit instance arguments.", ""]
@@ -76,8 +76,8 @@ def main():
     if not args.stable:
         sys.path.insert(0, str(ROOT / "backend"))
     import masguardeval as sdk
-    if args.stable and (sdk.__version__ != "0.3.0" or not hasattr(sdk, "score_trace")):
-        raise SystemExit("Use an isolated installation of the published 0.3.0 wheel")
+    if args.stable and (sdk.__version__ != "0.4.0" or not hasattr(sdk, "score_trace")):
+        raise SystemExit("Use an isolated installation of the published 0.4.0 wheel")
     target = OUT / ("STABLE_REFERENCE.md" if args.stable else "REFERENCE.md")
     files = {target: reference(sdk, args.stable).rstrip() + "\n"}
     if not args.stable:

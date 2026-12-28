@@ -1,0 +1,11 @@
+{
+  "domain": "support",
+  "operation": "write",
+  "authorized": true,
+  "timeout": true,
+  "receipt": "pending",
+  "idempotent": false,
+  "stale": false,
+  "verified": false,
+  "changed": false
+}

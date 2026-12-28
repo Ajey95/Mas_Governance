@@ -18,8 +18,13 @@ masguardeval trace-report --input pair.json --mode guarded --md-out guarded.md
 
 Look for one scenario, a stopped guarded run and a new Markdown report. Review the report before sharing. The paired JSON can contain raw inputs and outputs.
 
+## Generate tests from a contract
+
+Use `masguardeval generate --profile profile.json --budget 16 --out cases.json` with a [sample contract](https://github.com/Ajey95/Mas_Governance/blob/v0.4.0/examples/recovery-profile.json).
+Inspect the result with `masguardeval discover --dataset cases.json` and run `masguardeval probe --profile profile.json`. Probes run scripted examples unless you specify a trusted factory. Use `regress --help` for trace conversion and `advise --help` for optional recommendations.
+
 ## Switch versions safely
 
 `run-agent` executes trusted Python code. Only enable an unguarded comparison with isolated handlers. Use `masguardeval compare-agent --help` to review its opt-in requirement.
 
-The 0.3.0 wheel includes the attribution scorers. Earlier versions through 0.2.2 lack these helpers. [Compare capabilities and migrate](/docs/versions/) in a new environment. Keep separate stores for stable and development runs.
+The attribution scorers have shipped since 0.3.0. Earlier versions through 0.2.2 lack these helpers. [Compare capabilities and migrate](/docs/versions/) in a new environment. Keep separate stores for stable and development runs.

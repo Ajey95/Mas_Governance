@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "masguardeval"
-version = "0.3.0"
+version = "0.4.0"
 description = "Risk-aware evaluation and observability framework for multi-agent LLM systems."
 readme = "README.md"
 license = "MIT"
@@ -27,6 +27,7 @@ Repository = "https://github.com/Ajey95/Mas_Governance"
 Documentation = "https://masguardeval.onrender.com/docs/"
 
 [project.optional-dependencies]
+laya = ["laya==0.7.0"]
 live = ["openai>=1.68"]
 telemetry = ["opentelemetry-exporter-otlp-proto-http>=1.44,<2"]
 openai-agents = ["openai-agents>=0.4,<1"]
@@ -53,7 +54,7 @@ where = ["."]
 include = ["masguardeval*"]
 
 [tool.setuptools.package-data]
-masguardeval = ["py.typed"]
+masguardeval = ["py.typed", "golden_scenarios.json", "laya_recovery.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

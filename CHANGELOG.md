@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Compile, discover and probe scenario contracts, convert trace incidents into regressions and request advisory decisions with five new CLI commands.
+- Bundle seven fictional API scenarios and store traces outside the installed library. Explicit dataset errors stop startup.
+- Add optional local Laya inference and a separate experimental calibration for recovery-policy agreement. Deterministic authorization and vetoes still apply.
+
 ## 0.3.0
 
 - Separate system and agent success with `score_trace`, `score_credit` and recorded response provenance.

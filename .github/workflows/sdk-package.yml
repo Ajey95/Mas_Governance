@@ -1,11 +1,21 @@
 name: Python SDK and CLI
 
 'on':
+  workflow_call:
+  workflow_dispatch:
   push:
+    branches: ['**']
     paths:
+      - '.github/workflows/publish-pypi.yml'
+      - '.github/workflows/verify-live.yml'
+      - 'scripts/verify_published_site.py'
       - 'backend/**'
       - 'examples/**'
       - 'docs/openapi.json'
+      - 'docs/public/**'
+      - 'scripts/verify_docs.py'
+      - 'scripts/verify_live_services.py'
+      - 'scripts/build_docs_reference.py'
       - 'scripts/export_openapi.py'
       - 'scripts/benchmark_telemetry.py'
       - 'scripts/benchmark_local_storage.py'
@@ -13,9 +23,16 @@ name: Python SDK and CLI
       - '.github/workflows/sdk-package.yml'
   pull_request:
     paths:
+      - '.github/workflows/publish-pypi.yml'
+      - '.github/workflows/verify-live.yml'
+      - 'scripts/verify_published_site.py'
       - 'backend/**'
       - 'examples/**'
       - 'docs/openapi.json'
+      - 'docs/public/**'
+      - 'scripts/verify_docs.py'
+      - 'scripts/verify_live_services.py'
+      - 'scripts/build_docs_reference.py'
       - 'scripts/export_openapi.py'
       - 'scripts/benchmark_telemetry.py'
       - 'scripts/benchmark_local_storage.py'
@@ -44,13 +61,16 @@ jobs:
       - run: python -m pip install pip-audit
       - run: python -m pip_audit -r backend/requirements.txt --progress-spinner off
       - run: masguardeval --version
+      - run: masguardeval generate --profile examples/recovery-profile.json --budget 16 --out reports/generated-ci.json
+      - run: masguardeval validate --dataset reports/generated-ci.json
+      - run: masguardeval probe --profile examples/recovery-profile.json --budget 16 --out reports/probes-ci.json
       - run: masguardeval validate --dataset examples/fictional_scenarios.json
       - run: masguardeval run-agent --dataset examples/fictional_scenarios.json --scenario fictional_tool_boundary --factory examples/cli_agent_factory.py:create_engine --out reports/ci-agent.json
       - run: masguardeval compare-agent --dataset examples/fictional_scenarios.json --scenario fictional_tool_boundary --factory examples/cli_agent_factory.py:create_engine --allow-unguarded --out reports/ci-comparison.json
       - run: masguardeval trace-report --input reports/ci-comparison.json --mode baseline --json-out reports/ci-baseline-detail.json
       - run: masguardeval diagnosis-analyze --help
       - run: python examples/custom_agent.py
-      - run: python -m pytest backend/tests/test_cli_sdk.py backend/tests/test_attribution.py backend/tests/test_credit.py backend/tests/test_progress_recovery.py -q
+      - run: python -m pytest backend/tests/test_cli_sdk.py backend/tests/test_attribution.py backend/tests/test_standalone_api.py backend/tests/test_credit.py backend/tests/test_progress_recovery.py backend/tests/test_scenario_lab.py backend/tests/test_decision_models.py -q
       - run: python scripts/verify_docs.py --stable
       - run: python -m pip install 'openapi-spec-validator>=0.9,<1'
       - run: python scripts/export_openapi.py --check
@@ -70,6 +90,44 @@ jobs:
       - run: python examples/autogen_agent.py
       - run: python examples/crewai_agent.py
       - run: python -m pytest backend/tests -q
+
+  postgres-vector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      db:
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_PASSWORD: ephemeral-ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install './backend[pgvector]'
+      - name: Round-trip a fictional trace and a vector in the disposable service
+        env:
+          MASGUARDEVAL_DATABASE_URL: postgresql://postgres:ephemeral-ci@127.0.0.1:${{ job.services.db.ports['5432'] }}/postgres
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          with psycopg.connect(os.environ["MASGUARDEVAL_DATABASE_URL"]) as db:
+              db.execute("CREATE EXTENSION IF NOT EXISTS vector")
+          PY
+          python scripts/verify_live_services.py --out services.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("services.json").read_bytes())
+          for name in ("postgres", "pgvector"):
+              assert result["services"][name]["status"] == "verified", result["services"][name]
+          assert result["test_rows_removed"] is True
+          PY
 
   local-storage:
     runs-on: ubuntu-latest

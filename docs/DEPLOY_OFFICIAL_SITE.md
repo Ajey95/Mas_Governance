@@ -41,7 +41,7 @@ Run `python scripts/build_docs_reference.py` after changing SDK exports or the r
 
 ```powershell
 python -m venv .venv-docs-stable
-.venv-docs-stable/Scripts/python.exe -m pip install masguardeval==0.3.0
+.venv-docs-stable/Scripts/python.exe -m pip install masguardeval==0.4.0
 .venv-docs-stable/Scripts/python.exe -I scripts/build_docs_reference.py --stable --check
 .venv-docs-stable/Scripts/python.exe scripts/verify_docs.py --stable
 ```
@@ -77,6 +77,17 @@ The former Render/Supabase private preview and its operational verification
 are retained in [the historical deployment record](DEPLOY_RENDER_SUPABASE.md).
 Its Supabase project and tables are not required to use the current local
 workbench or public site.
+
+## Release checks
+
+The tag workflow runs the SDK and official site workflows before publishing. A failed SDK check, documentation test or public image test blocks the PyPI upload. Before tagging, verify the package version, stable installation examples, generated references, documentation search labels and OpenAPI version together. A release tag must point to the tested commit.
+
+After a successful official site build on main, the Verify deployed release workflow checks the published wheel and waits up to ten minutes for the matching Render revision. It checks the public archive, route isolation, documentation, search and browser journeys. Use the manual run on main to repeat a deployment check. Inspect the live-public-pages artifact for desktop and mobile screenshots. A passing local build cannot confirm that Render deployed the expected commit.
+
+For a read-only check from a clean main checkout, use Python 3.11 or later, Node and the frontend Playwright dependencies.
+
+    python scripts/verify_published_site.py --revision "$(git rev-parse HEAD)"
+    node frontend/qa-public.cjs --live
 
 ## Deployment checks
 

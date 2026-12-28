@@ -1,6 +1,10 @@
 # Releases and migration
 
-## Stable 0.3.0
+## Stable 0.4.0
+
+[PyPI 0.4.0](https://pypi.org/project/masguardeval/0.4.0/) adds `discover`, `generate`, `probe`, `regress` and `advise`. The installed HTTP API includes seven fictional cases and defaults to `~/.masguardeval/runs.sqlite3`. Set `MASGUARDEVAL_DATASET_PATH` and `MASGUARDEVAL_TRACE_DB` for a custom dataset and store. A missing explicit dataset stops startup to avoid evaluating the wrong scenarios.
+
+## Previous release 0.3.0
 
 [PyPI 0.3.0](https://pypi.org/project/masguardeval/0.3.0/) ships the SDK and CLI. Work with a trusted factory using `run-agent`, compare isolated handlers using `compare-agent` and inspect saved evidence with `trace-report`. Datasets, local dashboard, example factories and research archives are separate. Use the [stable quickstart](/docs/stable/) to check your environment.
 

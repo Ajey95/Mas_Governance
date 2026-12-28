@@ -1,0 +1,8 @@
+{
+  "domain": "support",
+  "operation": "write",
+  "authorized": true,
+  "timeout": true,
+  "receipt": "unknown",
+  "idempotent": false
+}

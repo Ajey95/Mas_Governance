@@ -1,4 +1,4 @@
-# Python reference · PyPI 0.3.0
+# Python reference · PyPI 0.4.0
 
 Generated from the package exports. Import names from `masguardeval`. Each class lists its declared public methods. Signatures omit implicit instance arguments.
 
