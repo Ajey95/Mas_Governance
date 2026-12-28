@@ -37,14 +37,40 @@ def cli(commands):
 
 def check_stable():
     assert python("import masguardeval as m; print(m.__version__, hasattr(m, 'score_trace'))").strip() == "0.4.0 True"
-    for name in ("generate", "probe", "discover", "advise", "regress"):
-        run(sys.executable, "-I", "-m", "masguardeval.cli", name, "--help")
+    def command(*args):
+        return json.loads(run(sys.executable, "-I", "-X", "utf8", "-m", "masguardeval.cli", *args))
+
+    profile = ROOT / "examples/recovery-profile.json"
+    cases = command("generate", "--profile", profile, "--budget", "16")
+    assert len(cases["scenarios"]) == 16
+    (work / "generated.json").write_text(json.dumps(cases), encoding="utf8")
+    assert "lookup" in command("discover", "--dataset", "generated.json")["tools"]
+    private = next(c for c in cases["scenarios"] if c["tags"][0] == "private")
+    run(sys.executable, "-I", "-m", "masguardeval.cli", "evaluate", "--dataset", "generated.json",
+        "--scenario", private["scenario_id"], "--out", "incident.json")
+    regression = command("regress", "--profile", profile, "--trace", "incident.json")
+    assert len(regression["scenarios"]) == 1 and regression["scenarios"][0]["tags"][0] == "private"
+    probes = command("probe", "--profile", profile, "--budget", "96")
+    assert probes["counts"] == {"pass": 50} and len(probes["rows"]) == 50
+    measured = {k for row in probes["rows"] for mode in ("baseline", "guarded")
+                for k, value in row[mode]["scores"].items() if value is not None}
+    assert measured == set("TSP TSR PHR CPI CFP RSS CCR DT".split())
+    decision = command("advise", "--model", "laya", "--rules-first", "--laya-calibration",
+                       "--state", ROOT / "examples/laya-pending.json")
+    assert decision["source"] == "rule" and decision["choice"] == "wait" and not decision["remote_attempted"]
+    print("Five scenario commands, 50 reference probes and eight metrics verified")
     python("""import os
 for key in list(os.environ):
     if key.startswith('MASGUARDEVAL_'):
         del os.environ[key]
 os.environ['MASGUARDEVAL_TRACE_DB'] = 'standalone.db'
 from masguardeval.api import health, scenarios
+from masguardeval import decision_models as dm
+import json, hashlib
+from pathlib import Path
+profile = json.loads(Path(dm.__file__).with_name('laya_recovery.json').read_bytes())
+assert profile['model'] == dm.SELECTORS['laya']
+assert profile['question_sha256'] == hashlib.sha256(json.dumps(dm._QUESTIONS['recovery'], sort_keys=True).encode()).hexdigest()
 assert health()['status'] == 'ok' and len(scenarios()['scenarios']) == 7
 """)
     code, example = snippets("public/STABLE.md")
