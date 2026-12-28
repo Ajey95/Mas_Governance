@@ -109,7 +109,8 @@ async function run(browser,w,h){
    await page.locator("#experiment [data-key=guard]").click();
    await page.locator("#replay [data-mode=interrupt]").click();
    assert.equal(await page.locator("#replay [data-mode=interrupt]").getAttribute("aria-pressed"),"true");
-   await page.getByRole("link",{name:"Stable 0.3.0",exact:true}).click();
+   const version=fs.readFileSync("backend/pyproject.toml","utf8").match(/^version\s*=\s*"([^"]+)"/m)[1];
+   await page.getByRole("link",{name:"Stable "+version,exact:true}).click();
    await page.waitForURL("**/docs/stable/");
   }
   if(route==="tutorials"){
