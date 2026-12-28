@@ -57,7 +57,7 @@ async function find() {
     seen.add(entry.slug);
     const link = document.createElement("a");
     link.href = "/docs/" + entry.slug + "/" + (entry.anchor ? "#" + entry.anchor : "");
-    const edition = entry.slug.startsWith("stable") ? "0.2.2" : "Dev";
+    const edition = entry.slug.startsWith("stable") ? searchBox.dataset.stableVersion : "Dev";
     link.textContent = edition + " · " + entry.title;
     const context = document.createElement("small");
     const start = Math.max(0, entry.text.toLowerCase().indexOf(terms[0]) - 32);

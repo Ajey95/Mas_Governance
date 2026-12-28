@@ -1,0 +1,58 @@
+name: Verify deployed release
+
+'on':
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Official site image"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_sha == github.sha))
+    concurrency:
+      group: public-site-live
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install and test the exact published wheel in a clean environment
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("backend/pyproject.toml","rb"))["project"]["version"])')
+          python -m venv "$RUNNER_TEMP/public"
+          py="$RUNNER_TEMP/public/bin/python"
+          "$py" -m pip install --only-binary=masguardeval "masguardeval==$version"
+          "$py" -m pip check
+          "$py" -I scripts/build_docs_reference.py --stable --check
+          "$py" scripts/verify_docs.py --stable
+      - name: Wait for this Render commit and verify public evidence and route isolation
+        run: python scripts/verify_published_site.py --revision "$GITHUB_SHA"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Exercise live documentation, trace replay and mobile navigation
+        run: |
+          npm ci --prefix frontend
+          frontend/node_modules/.bin/playwright install --with-deps chromium
+          node frontend/qa-public.cjs --live
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: live-public-pages
+          path: reports/website-observability/*.png
+          if-no-files-found: ignore
+          retention-days: 7

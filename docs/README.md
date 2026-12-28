@@ -4,7 +4,7 @@ Track a proposed action through policy checks, execution and the final response.
 
 ## Choose your installation
 
-- [Published 0.3.0](/docs/stable/) runs a standalone example with the wheel.
+- [Published 0.4.0](/docs/stable/) runs a standalone example with the wheel.
 - [Development quickstart](QUICKSTART.md) runs the seven scripted fixtures and local dashboard from a checkout. Some research features require files that have not been released.
 - [Interactive attribution tutorial](/docs/attribution/) works in the browser. Compare fixed schedules and inspect recorded AgentDojo calls without a model key.
 

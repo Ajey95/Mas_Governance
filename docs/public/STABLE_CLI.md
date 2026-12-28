@@ -27,4 +27,4 @@ Inspect the result with `masguardeval discover --dataset cases.json` and run `ma
 
 `run-agent` executes trusted Python code. Only enable an unguarded comparison with isolated handlers. Use `masguardeval compare-agent --help` to review its opt-in requirement.
 
-The 0.3.0 wheel includes the attribution scorers. Earlier versions through 0.2.2 lack these helpers. [Compare capabilities and migrate](/docs/versions/) in a new environment. Keep separate stores for stable and development runs.
+The attribution scorers have shipped since 0.3.0. Earlier versions through 0.2.2 lack these helpers. [Compare capabilities and migrate](/docs/versions/) in a new environment. Keep separate stores for stable and development runs.

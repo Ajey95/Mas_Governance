@@ -64,6 +64,26 @@ def test_content_index_and_versions():
     assert "review-copy.zip" not in str(index)
 
 
+def test_published_version_across_guides(monkeypatch):
+    client = TestClient(app)
+    metadata = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    version = re.search(r'^version = "([^"]+)"', metadata.read_text(encoding="utf8"), re.M)[1]
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert client.get("/health").json() == {
+        "status": "ok", "surface": "official_site", "version": version, "revision": "a" * 40}
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "invalid")
+    assert "revision" not in client.get("/health").json()
+    for slug in STABLE:
+        page = client.get(f"/docs/{slug}/").text
+        assert f"Stable {version}" in page and f'data-stable-version="{version}"' in page
+    for location, count in (("stable", 3), ("sdk", 1)):
+        for suffix in ("", "source.md"):
+            page = client.get(f"/docs/{location}/{suffix}").text
+            assert re.findall(r"masguardeval==([0-9.]+)", page) == [version] * count
+    assert f"Published {version}" in client.get("/docs/overview/source.md").text
+    assert f"PyPI {version}" in client.get("/docs/").text
+
+
 def test_declared_public_files_in_image():
     root = Path(__file__).resolve().parents[2]
     dockerfile = (root / "Dockerfile").read_text(encoding="utf8")

@@ -8,12 +8,13 @@ const dir=path.resolve("reports/website-observability");
 fs.mkdirSync(dir,{recursive:true});
 const python=process.env.PYTHON || (process.platform==="win32"?".venv/Scripts/python.exe":"python");
 const port=Number(process.env.PUBLIC_TEST_PORT || 8856);
-const url="http://127.0.0.1:"+port;
-const api=spawn(python,["-B","-m","uvicorn","masguardeval.official_site:app","--host","127.0.0.1","--port",String(port),"--no-access-log"],{windowsHide:true,env:{...process.env,PYTHONPATH:path.resolve('backend')},stdio:"inherit"});
+const live=process.argv.includes("--live");
+const url=live?"https://masguardeval.onrender.com":"http://127.0.0.1:"+port;
+const api=live?null:spawn(python,["-B","-m","uvicorn","masguardeval.official_site:app","--host","127.0.0.1","--port",String(port),"--no-access-log"],{windowsHide:true,env:{...process.env,PYTHONPATH:path.resolve('backend')},stdio:"inherit"});
 const errors=[];
 async function run(browser,w,h){
  const page=await browser.newPage({viewport:{width:w,height:h},isMobile:w<720,hasTouch:w<720,reducedMotion:"reduce"});
- page.setDefaultTimeout(7000);
+ page.setDefaultTimeout(live?30000:7000);
  page.on("pageerror",e=>errors.push(e.message));
  page.on("console",m=>{if(m.type()==="error")errors.push(m.text())});
  page.on("response",r=>{if(r.status()>=400)errors.push(r.status()+" "+r.url())});
@@ -112,6 +113,12 @@ async function run(browser,w,h){
    const version=fs.readFileSync("backend/pyproject.toml","utf8").match(/^version\s*=\s*"([^"]+)"/m)[1];
    await page.getByRole("link",{name:"Stable "+version,exact:true}).click();
    await page.waitForURL("**/docs/stable/");
+   assert.ok((await page.locator(".install").textContent()).includes("masguardeval=="+version));
+   await page.fill("input[type=search]","first evaluation");
+   const result=page.locator('.matches a[href^="/docs/stable/"]').first();
+   assert.ok((await result.innerText()).startsWith(version+" · "));
+   await visit("/docs/sdk/");
+   assert.ok((await page.locator(".guide-body").innerText()).includes("masguardeval=="+version));
   }
   if(route==="tutorials"){
    await press(".copy >> nth=0");
@@ -125,7 +132,7 @@ async function run(browser,w,h){
  let browser;
  try{
   for(let i=0;i<55;i++){
-   if(api.exitCode!=null)throw Error("server startup failed");
+   if(api && api.exitCode!=null)throw Error("server startup failed");
    try{if((await fetch(url+"/health")).ok)break}catch{}
    await new Promise(resolve=>setTimeout(resolve,300));
   }
@@ -157,5 +164,5 @@ async function run(browser,w,h){
   await plain.close();
   assert.deepEqual(errors,[]);
   console.log("Empty data and retry passed. No uncaught errors, HTTP failures or page overflow.");
- }finally{if(browser)await browser.close();api.kill()}
+ }finally{if(browser)await browser.close();api?.kill()}
 })().catch(e=>{console.error(e,errors);process.exitCode=1});

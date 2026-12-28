@@ -41,7 +41,7 @@ Expected output
 guard True False
 ```
 
-The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is included in the 0.3.0 wheel.
+The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is available in version 0.3.0 and later.
 
 ## 4. Test necessity by removal
 

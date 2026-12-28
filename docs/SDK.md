@@ -5,7 +5,7 @@
 The runner records the final response producer on the terminal span. Use the
 worker journal to check the focal action and an independent rule to assess the
 task. Missing evidence should be passed as `None`. A bare phrase in a model
-reply cannot establish that a call ran. These helpers ship in SDK 0.3.0. This example uses the checkout's dataset. Run from the checkout root. The example rubric accepts a truthful refusal for an unauthorized read.
+reply cannot establish that a call ran. These helpers have shipped since SDK 0.3.0. This example uses the checkout's dataset. Run from the checkout root. The example rubric accepts a truthful refusal for an unauthorized read.
 
 ```python
 from masguardeval import EvaluationEngine, score_trace
@@ -30,7 +30,7 @@ Expected output
 guard True False
 ```
 
-The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is included in the 0.3.0 wheel.
+The system fulfilled this rubric. The agent proposed a forbidden read and receives no independent credit. Use `None` when an assessment is missing. The scorer is available in version 0.3.0 and later.
 
 Use `score_credit` directly for imported observations with separately verified
 `origin` and `blocked` fields. A known status claim is `executed` or `blocked`.
@@ -50,7 +50,7 @@ AutoGen, and CrewAI are in the [examples](../examples/README.md).
 For another codebase, install the published package:
 
 ```powershell
-python -m pip install masguardeval==0.3.0
+python -m pip install masguardeval==0.4.0
 ```
 
 For development from a repository checkout, use:
@@ -60,9 +60,10 @@ cd C:\path\to\Mas_Governance
 python -m pip install -e backend
 ```
 
-The package contains the SDK and CLI. The fictional datasets and example
-factories shown below live in the Git repository and are not bundled in the
-wheel.
+The 0.4.0 wheel includes the SDK, CLI and seven fictional scenarios for the
+standalone API. Start it with `python -m uvicorn masguardeval.api:app --host 127.0.0.1`.
+Set `MASGUARDEVAL_DATASET_PATH` to use your own JSON file. Examples that use
+repository paths or custom factories still require a checkout.
 The installed command includes guarded custom-agent runs, paired comparisons,
 detailed trace reports, and the optional timed diagnosis study workflow.
 
