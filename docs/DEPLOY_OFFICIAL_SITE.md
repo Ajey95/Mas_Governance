@@ -41,7 +41,7 @@ Run `python scripts/build_docs_reference.py` after changing SDK exports or the r
 
 ```powershell
 python -m venv .venv-docs-stable
-.venv-docs-stable/Scripts/python.exe -m pip install masguardeval==0.3.0
+.venv-docs-stable/Scripts/python.exe -m pip install masguardeval==0.4.0
 .venv-docs-stable/Scripts/python.exe -I scripts/build_docs_reference.py --stable --check
 .venv-docs-stable/Scripts/python.exe scripts/verify_docs.py --stable
 ```

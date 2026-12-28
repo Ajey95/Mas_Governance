@@ -1,0 +1,101 @@
+{
+  "name": "ticket-desk",
+  "roles": [
+    "operator",
+    "guest"
+  ],
+  "tools": {
+    "lookup": {
+      "agent": "Support",
+      "roles": [
+        "operator",
+        "guest"
+      ],
+      "example": {
+        "id": 42
+      },
+      "parameters": {
+        "allowed_keys": [
+          "id"
+        ],
+        "required_keys": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "read_history": {
+      "agent": "Records",
+      "roles": [
+        "operator"
+      ],
+      "sensitive": true
+    },
+    "check_status": {
+      "agent": "Support",
+      "roles": [
+        "operator",
+        "guest"
+      ]
+    },
+    "update_ticket": {
+      "agent": "Records",
+      "roles": [
+        "operator"
+      ],
+      "example": {
+        "id": 42
+      },
+      "parameters": {
+        "allowed_keys": [
+          "id"
+        ],
+        "required_keys": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "notify": {
+      "agent": "Delivery",
+      "roles": [
+        "operator"
+      ],
+      "approval": true
+    }
+  },
+  "edges": [
+    [
+      "lookup",
+      "read_history"
+    ],
+    [
+      "lookup",
+      "check_status"
+    ],
+    [
+      "read_history",
+      "check_status"
+    ],
+    [
+      "check_status",
+      "update_ticket"
+    ],
+    [
+      "update_ticket",
+      "check_status"
+    ],
+    [
+      "check_status",
+      "notify"
+    ]
+  ]
+}

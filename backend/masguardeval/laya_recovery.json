@@ -1,0 +1,30 @@
+{
+  "model": "convaiinnovations/laya-typed-decisions@4d97aac55f30519d9a992818523e81cd33eedc94",
+  "question_sha256": "4d96a73efada869bddcee9422594709de8e4cfbf3e5a4c206600f99c26f6fa06",
+  "split": 0.021400000000000002,
+  "bins": [
+    [
+      13,
+      24
+    ],
+    [
+      12,
+      12
+    ]
+  ],
+  "domains": [
+    "files",
+    "messaging",
+    "publishing",
+    "support",
+    "vehicle"
+  ],
+  "leave_one_domain_out": {
+    "n": 36,
+    "accepted": 13,
+    "correct": 12,
+    "raw": 0.633627,
+    "constant": 0.214019,
+    "calibrated": 0.186063
+  }
+}

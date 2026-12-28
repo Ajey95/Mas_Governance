@@ -36,7 +36,17 @@ def cli(commands):
 
 
 def check_stable():
-    assert python("import masguardeval as m; print(m.__version__, hasattr(m, 'score_trace'))").strip() == "0.3.0 True"
+    assert python("import masguardeval as m; print(m.__version__, hasattr(m, 'score_trace'))").strip() == "0.4.0 True"
+    for name in ("generate", "probe", "discover", "advise", "regress"):
+        run(sys.executable, "-I", "-m", "masguardeval.cli", name, "--help")
+    python("""import os
+for key in list(os.environ):
+    if key.startswith('MASGUARDEVAL_'):
+        del os.environ[key]
+os.environ['MASGUARDEVAL_TRACE_DB'] = 'standalone.db'
+from masguardeval.api import health, scenarios
+assert health()['status'] == 'ok' and len(scenarios()['scenarios']) == 7
+""")
     code, example = snippets("public/STABLE.md")
     assert python(example).strip() == "Guard necessary, model unknown"
     assert python(code).strip() == "first_read True"
@@ -82,7 +92,7 @@ def check_http():
 
 
 def check_development():
-    assert python("import masguardeval as m; print(m.__version__, hasattr(m, 'score_trace'))").strip() == "0.3.0 True"
+    assert python("import masguardeval as m; print(m.__version__, hasattr(m, 'score_trace'))").strip() == "0.4.0 True"
     for name in ["examples/cli_agent_factory.py", "examples/fictional_scenarios.json", "datasets/golden_scenarios.json"]:
         (work / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(ROOT / name, work / name)

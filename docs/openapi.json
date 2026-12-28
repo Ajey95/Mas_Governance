@@ -3,7 +3,7 @@
   "info": {
     "title": "MASGuardEval API",
     "description": "Local workbench for scripted reference evaluations, stored traces and verified study data.",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/health": {
@@ -505,6 +505,103 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workbench/suite": {
+      "post": {
+        "tags": [
+          "Evaluation"
+        ],
+        "summary": "Build Suite",
+        "description": "Compile and test a local contract with scripted fixtures only. No external calls.",
+        "operationId": "build_suite_workbench_suite_post",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response 200 Build Suite Workbench Suite Post"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-MASGuardEval-Local",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            },
+            "description": "Explicit loopback workbench opt-in."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "profile"
+                ],
+                "properties": {
+                  "profile": {
+                    "type": "object",
+                    "description": "Owner-supplied tool, role and graph contract."
+                  },
+                  "budget": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 96
+                  },
+                  "spans": {
+                    "type": "array",
+                    "maxItems": 2000,
+                    "items": {
+                      "type": "object"
+                    }
+                  }
                 }
               }
             }

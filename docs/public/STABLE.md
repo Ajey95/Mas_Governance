@@ -1,12 +1,12 @@
-# First evaluation with 0.3.0
+# First evaluation with 0.4.0
 
-This guide targets the [published Python package](https://pypi.org/project/masguardeval/0.3.0/). Use Python 3.10 or newer. You need no model key, repository, dashboard or Node installation. The commands below use a new environment in an empty directory.
+This guide targets the [published Python package](https://pypi.org/project/masguardeval/0.4.0/). Use Python 3.10 or newer. You need no model key, repository, dashboard or Node installation. The commands below use a new environment in an empty directory.
 
 ## Install the wheel
 
 {{stable-install}}
 
-Expect `masguardeval 0.3.0`. The [development checkout](/docs/quickstart/) can report the same number. Keep the installations in separate environments.
+Expect `masguardeval 0.4.0`. The [development checkout](/docs/quickstart/) can report the same number. Keep the installations in separate environments.
 
 ## Run a fictional case
 

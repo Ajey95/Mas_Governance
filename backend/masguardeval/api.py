@@ -42,13 +42,18 @@ from .reference_langgraph import run_checkpoint_resume_probe, run_nested_react_p
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DATASET_PATH = Path(os.environ.get("MASGUARDEVAL_DATASET_PATH", str(ROOT / "datasets" / "golden_scenarios.json")))
+DATASET_PATH = Path(os.environ.get("MASGUARDEVAL_DATASET_PATH", Path(__file__).with_name("golden_scenarios.json")))
+if not DATASET_PATH.is_file():
+    raise RuntimeError("Dataset missing. Set MASGUARDEVAL_DATASET_PATH to a valid scenario JSON file.")
+dataset = GoldenDataset.load(DATASET_PATH)
+default_db = (ROOT / "reports" / "runs.sqlite3" if (ROOT / "backend/masguardeval/api.py").resolve() == Path(__file__).resolve()
+              else Path.home() / ".masguardeval" / "runs.sqlite3")
 trace_store = (
     PostgresTraceStore(os.environ["MASGUARDEVAL_DATABASE_URL"])
     if os.environ.get("MASGUARDEVAL_DATABASE_URL")
-    else TraceStore(os.environ.get("MASGUARDEVAL_TRACE_DB", str(ROOT / "reports" / "runs.sqlite3")))
+    else TraceStore(os.environ.get("MASGUARDEVAL_TRACE_DB", default_db))
 )
-engine = EvaluationEngine(GoldenDataset.load(DATASET_PATH), trace_store=trace_store)
+engine = EvaluationEngine(dataset, trace_store=trace_store)
 preview_engine = EvaluationEngine(engine.dataset)
 approval_db = os.environ.get("MASGUARDEVAL_APPROVAL_DB")
 approval_broker = SQLiteApprovalBroker(approval_db) if approval_db else ApprovalBroker()
@@ -120,7 +125,7 @@ custom_compare = {"parameters": local_headers, "requestBody": {"required": True,
 
 app = FastAPI(
     title="MASGuardEval API",
-    version="0.3.0",
+    version="0.4.0",
     description="Local workbench for scripted reference evaluations, stored traces and verified study data.",
     openapi_tags=[{"name": tag} for tag in ("Status", "Evaluation", "Traces", "Research", "Approvals", "LangGraph")],
 )
@@ -430,6 +435,43 @@ def lineage_pair(pair_id: str, request: Request, response: Response, gpt: bool =
     if pair_id not in pairs:
         raise HTTPException(404, "Unknown instrumented pair")
     return study_pair(pairs, pair_id)
+
+
+@app.post("/workbench/suite", openapi_extra={"parameters":local_headers,"requestBody":{
+    "required":True,"content":{"application/json":{"schema":{"type":"object",
+        "required":["profile"],"properties":{"profile":{"type":"object","description":"Owner-supplied tool, role and graph contract."},
+            "budget":{"type":"integer","minimum":1,"maximum":96},
+            "spans":{"type":"array","maxItems":2000,"items":{"type":"object"}}}}}}}},
+    **contract("Evaluation","Compile and test a local contract with scripted fixtures only. No external calls.",
+               schema.JsonObject,s403="Local session required",s413="Body too large",s422="Invalid contract"))
+async def build_suite(request: Request, response: Response):
+    require_local(request)
+    from .scenario_lab import Profile, regression, run_suite, synthesize
+    from pydantic import ValidationError
+    from starlette.concurrency import run_in_threadpool
+    data=bytearray()
+    async for chunk in request.stream():
+        if len(data)+len(chunk)>131072:
+            raise HTTPException(413,"Use a contract under 128 KiB")
+        data.extend(chunk)
+    response.headers["Cache-Control"]="no-store"
+    try:
+        body=json.loads(data)
+        if not isinstance(body,dict) or set(body)-{"profile","budget","spans"}:
+            raise ValueError("Unexpected request fields")
+        profile=Profile.model_validate(body["profile"])
+        if "spans" in body:
+            cases=regression(profile,body["spans"])
+            coverage={}
+        else:
+            cases,coverage=await run_in_threadpool(synthesize,profile,body.get("budget",32))
+        report=await run_in_threadpool(run_suite,cases)
+        return dict(coverage=coverage,dataset=cases.to_dict(),report=report)
+    except ValidationError as exc:
+        error=exc.errors(include_input=False,include_url=False)[0]
+        raise HTTPException(422,".".join(map(str,error["loc"]))+" "+error["msg"]) from exc
+    except (ValueError, TypeError, KeyError, RecursionError, AttributeError, OverflowError) as exc:
+        raise HTTPException(422,"Check the role, parameter fixtures, edges and selected trace.") from exc
 
 
 @app.post("/workbench/compare", openapi_extra=custom_compare,
